@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="How to use RoVerify: linking a Roblox account, setting up server binds, syncing roles, and key terms.">
+<title>Documentation · RoVerify</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body class="page">
+<header class="top"><a class="brand" href="/"><img class="logo" src="/logo.png" alt="">RoVerify</a><span class="spacer"></span><details class="menu"><summary class="btn s">Menu</summary><div class="pop"><a href="/docs">Documentation</a><a href="/terms">Terms of Use</a><a href="/privacy">Privacy Policy</a><a href="https://discord.gg/VvnW6Rz6EN" target="_blank" rel="noopener">Discord</a><a href="mailto:roverify@gmail.com">Email</a></div></details><a class="btn s" href="/">Dashboard</a></header>
+<main class="legal">
+<h1>Documentation</h1>
+<p class="muted small">Last updated: November 28, 2026</p>
+<nav class="card toc" aria-label="Contents"><strong>Contents</strong><ol><li><a href="#s1">Getting Started</a></li><li><a href="#s2">Multiple Accounts</a></li><li><a href="#s3">Commands</a></li><li><a href="#s4">Setting Up a Server</a></li><li><a href="#s5">Binds</a></li><li><a href="#s6">Settings and Syncing</a></li><li><a href="#s7">Key Terms</a></li><li><a href="#s8">Troubleshooting</a></li><li><a href="#s9">Support</a></li></ol></nav>
+<p>Everything you need to use RoVerify: how members link a Roblox account, how server managers set up role synchronization, and what the key terms mean. For legal information, see the <a href="/terms">Terms of Use</a> and <a href="/privacy">Privacy Policy</a>.</p>
+<h2 id="s1">1. Getting Started</h2>
+<p>RoVerify links your Roblox account to your Discord account and lets servers give you Discord roles based on your Roblox groups. To begin, open the dashboard and choose <strong>Log in with Discord</strong>, or use the slash commands in any server where RoVerify is present.</p>
+<ol class="steps">
+<li>Open <strong>Accounts</strong> in the dashboard, enter your Roblox username and choose <strong>Start verification</strong>. RoVerify shows a temporary code that starts with ROVERIFY-.</li>
+<li>On Roblox, paste the code anywhere in your profile description (About) and save. The code is valid for fifteen minutes.</li>
+<li>Return to RoVerify and choose <strong>I added it, verify</strong>. When the code is found, your account is linked. You can then remove the code from your profile.</li>
+<li>Choose <strong>Sync my roles in this server</strong> to receive your roles.</li>
+</ol>
+<p>Prefer commands? Use <strong>/verify start</strong> with your username, then <strong>/verify confirm</strong>. RoVerify only reads your public profile description. It never asks for your Roblox password or cookies, and nobody from RoVerify will either.</p>
+<h2 id="s2">2. Multiple Accounts</h2>
+<p>You can link up to ten Roblox accounts, and each Roblox account can belong to only one Discord account. If you link more than one, choose which account each server uses with <strong>Use in this server</strong> on the Accounts page. Every server remembers its own choice, and switching re-syncs your roles in that server immediately. With several accounts and none selected, a sync stops with a message and nothing changes. To remove an account, choose <strong>Remove</strong> or use <strong>/unlink</strong>.</p>
+<h2 id="s3">3. Commands</h2>
+<p>All replies are private to you.</p>
+<ul>
+<li><strong>/verify start</strong> and <strong>/verify confirm</strong>: link a Roblox account.</li>
+<li><strong>/unlink</strong>: remove a linked account.</li>
+<li><strong>/sync</strong>: synchronize your roles. Managers can also sync another member.</li>
+<li><strong>/account</strong>: look up a public Roblox profile.</li>
+<li><strong>/gamepass</strong>: best-effort check of a public Game Pass record. It is not proof of ownership.</li>
+<li><strong>/group add, list, bind, unbind, map</strong>: basic group setup for managers (Manage Server). Full control is in the dashboard.</li>
+</ul>
+<h2 id="s4">4. Setting Up a Server</h2>
+<p>Managers (Administrator or Manage Server) can configure a server.</p>
+<ol class="steps">
+<li>Invite RoVerify to your server and keep its role <strong>above</strong> every role it should assign. It needs the Manage Roles permission.</li>
+<li>Log in to the dashboard, choose <strong>Servers</strong>, then <strong>Open dashboard</strong> for your server.</li>
+<li>Create binds under <strong>Binds</strong> (see Section 5), adjust <strong>Settings</strong>, and ask members to sync, or run a sync from <strong>Sync</strong>.</li>
+</ol>
+<p>The dashboard has five areas: <strong>Overview</strong> (counts and warnings), <strong>Binds</strong>, <strong>Members</strong> (people who have synced in your server), <strong>Sync</strong>, and <strong>Settings</strong>.</p>
+<h2 id="s5">5. Binds</h2>
+<p>A bind connects Roblox group data to one or more Discord roles (up to ten per bind). Binds are checked in priority order, which you can reorder.</p>
+<ul>
+<li><strong>Rankbind:</strong> gives roles to members holding a specific Roblox group role.</li>
+<li><strong>Groupbind:</strong> gives roles to every member of a Roblox group, whatever their role.</li>
+<li><strong>Custombind:</strong> gives roles when one to five conditions on a group are met, combined with ALL or ANY. Conditions include being a member, holding an exact role ID, or a rank at least, at most or between values, and each can be inverted.</li>
+</ul>
+<p>Roblox roles are matched by their role ID, not their rank number.</p>
+<h2 id="s6">6. Settings and Syncing</h2>
+<ul>
+<li><strong>Priority mode:</strong> stack gives roles from every matching bind, while highest priority gives only the first matching bind.</li>
+<li><strong>Verified role:</strong> an optional role for every member with a linked account.</li>
+<li><strong>Self-sync cooldown:</strong> the minimum time between a member's own syncs, from 30 to 3600 seconds.</li>
+<li><strong>Sync:</strong> preview or sync one member, or sync everyone who has synced before. Recently synced members are skipped.</li>
+</ul>
+<p>RoVerify only adds or removes roles used by your binds or the verified role, and never touches other roles. It reads Roblox data and never changes Roblox groups or ranks. Removing a linked account or a bind does not strip roles by itself; they update at the member's next sync.</p>
+<h2 id="s7">7. Key Terms</h2>
+<ul>
+<li><strong>Linked account:</strong> a Roblox account verified as yours.</li>
+<li><strong>Active account:</strong> the linked account a particular server uses for you.</li>
+<li><strong>Sync:</strong> comparing your Roblox groups with a server's binds and updating your roles.</li>
+<li><strong>Manager:</strong> a member with Administrator or Manage Server permission.</li>
+<li><strong>Role ID:</strong> the number Roblox uses to identify a group role. It differs from the rank number.</li>
+</ul>
+<h2 id="s8">8. Troubleshooting</h2>
+<ul>
+<li><strong>Code not found:</strong> save your Roblox profile and confirm the code is exactly as shown, then verify again before it expires.</li>
+<li><strong>Already linked:</strong> the Roblox account belongs to another Discord account, which must remove it first.</li>
+<li><strong>A role was not given:</strong> check that RoVerify has Manage Roles and that its role is above the role. RoVerify cannot change the server owner or members whose top role is at or above its own.</li>
+<li><strong>Please wait:</strong> a cooldown or rate limit applies. Try again shortly.</li>
+<li><strong>Roblox or Discord errors:</strong> these services may be busy. Try again later.</li>
+</ul>
+<h2 id="s9">9. Support</h2>
+<p>Questions and support are available in the <a href="https://discord.gg/VvnW6Rz6EN">RoVerify Discord server</a> or by email at <a href="mailto:roverify@gmail.com">roverify@gmail.com</a>. RoVerify is independently operated and is not affiliated with or endorsed by Roblox or Discord.</p>
+</main>
+<footer class="site-foot"><a href="/docs">Documentation</a><a href="/terms">Terms of Use</a><a href="/privacy">Privacy Policy</a><a href="/">Dashboard</a><a href="https://discord.gg/VvnW6Rz6EN" target="_blank" rel="noopener">Discord</a><a href="mailto:roverify@gmail.com">Email</a></footer>
+</body>
+</html>

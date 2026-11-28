@@ -49,7 +49,7 @@ const guildIcon = g => g.icon ? h("img", { src: `https://cdn.discordapp.com/icon
 
 function shell(content, guild, active) {
   const top = h("header", { class: "top" },
-    h("a", { class: "brand", href: "#/" }, logo(), "RoVerify"), h("span", { class: "spacer" }),
+    h("a", { class: "brand", href: "#/" }, logo(), "RoVerify"), h("span", { class: "spacer" }), topMenu(),
     h("div", { class: "who" }, h("span", { class: "avatar" }, avatarOf(S.me)), h("span", { class: "nm" }, S.me.name),
       h("button", { class: "btn s", onclick: async () => { try { await fetch("/auth/logout", { method: "POST", credentials: "same-origin" }); } catch { /* ignore */ } S.me = null; S.guilds = null; location.hash = "#/"; route(); } }, "Log out")));
   const link = (href, label, icon, key) => h("a", { href, class: active === key ? "on" : "" }, svg(ICONS[icon]), label);
@@ -63,10 +63,14 @@ function shell(content, guild, active) {
   } else {
     nav.appendChild(link("#/", "Servers", "grid", "servers")); nav.appendChild(link("#/connections", "Accounts", "link", "connections"));
   }
-  app.replaceChildren(top, h("div", { class: "shell" }, nav, h("main", {}, content, siteFooter())));
+  app.replaceChildren(top, h("div", { class: "shell" }, nav, h("main", {}, content)), siteFooter());
 }
 const ext = (label, href) => h("a", { href, target: "_blank", rel: "noopener" }, label);
-const siteFooter = () => h("footer", { class: "site-foot" }, ext("Terms of Use", "/terms"), ext("Privacy Policy", "/privacy"), ext("Discord", "https://discord.gg/VvnW6Rz6EN"), h("a", { href: "mailto:roverify@gmail.com" }, "Email"));
+const LINKS = [["Documentation", "/docs"], ["Terms of Use", "/terms"], ["Privacy Policy", "/privacy"], ["Discord", "https://discord.gg/VvnW6Rz6EN"], ["Email", "mailto:roverify@gmail.com"]];
+const lnk = ([label, href]) => h("a", href.startsWith("mailto:") ? { href } : { href, target: "_blank", rel: "noopener" }, label);
+const siteFooter = keep => h("footer", { class: "site-foot" + (keep ? " keep" : "") }, LINKS.map(lnk));
+const topMenu = () => h("details", { class: "menu" }, h("summary", { class: "btn s" }, "Menu"), h("div", { class: "pop" }, LINKS.map(lnk)));
+document.addEventListener("click", e => document.querySelectorAll("details.menu[open]").forEach(m => { if (!m.contains(e.target) || e.target.closest("a")) m.open = false; }));
 const pageHead = (title, ...extra) => h("div", { class: "page-h" }, h("h1", {}, title), h("span", { class: "spacer" }), ...extra);
 
 // ---- Views ------------------------------------------------------------------------
@@ -77,10 +81,9 @@ function loginView() {
     h("h1", {}, "Verify. Connect. Synchronize."),
     h("p", { class: "muted" }, "Manage Roblox binds for your Discord community, and choose which Roblox account you use in each server."),
     err ? h("p", { class: "alert bad" }, msgs[err] || "Login failed.") : null,
-    h("a", { class: "btn p", href: "/auth/login" }, "Log in with Discord"),
+    h("div", { class: "row" }, h("a", { class: "btn p", href: "/auth/login" }, "Log in with Discord"), h("a", { class: "btn", href: "/docs" }, "How it works")),
     h("p", { class: "muted small" }, "RoVerify never asks for your Roblox password or cookie."),
-    h("p", { class: "muted small" }, "By logging in you agree to the ", ext("Terms of Use", "/terms"), " and acknowledge the ", ext("Privacy Policy", "/privacy"), "."),
-    siteFooter()));
+    h("p", { class: "muted small" }, "By logging in you agree to the ", ext("Terms of Use", "/terms"), " and acknowledge the ", ext("Privacy Policy", "/privacy"), ".")), siteFooter(true));
 }
 
 async function loadGuilds(force) {

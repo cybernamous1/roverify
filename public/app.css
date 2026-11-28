@@ -68,13 +68,21 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:.55rem .
  table.resp thead{display:none}table.resp tr{display:block;padding:.5rem 0;border-bottom:1px solid var(--line)}table.resp td{display:flex;justify-content:space-between;border:0;padding:.15rem 0}
 }
 .row .field{flex:1;min-width:160px}
-.site-foot{display:flex;flex-wrap:wrap;justify-content:center;gap:.4rem 1.1rem;padding:1.5rem 1rem;margin-top:1.5rem;color:var(--muted);font-size:.85rem}
+.site-foot{display:flex;flex-wrap:wrap;justify-content:center;gap:.4rem 1.1rem;padding:1.5rem 1rem;margin-top:auto;border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
 .site-foot a{text-decoration:none;font-weight:600}.site-foot a:hover{text-decoration:underline}
 .legal{max-width:780px;margin:0 auto;padding:1.5rem 1rem 1rem}
 .legal h1{font-size:2rem;margin-bottom:.35rem}
 .legal h2{font-size:1.2rem;margin:2rem 0 .6rem;scroll-margin-top:72px}
-.legal p,.legal li{line-height:1.65}.legal ul{padding-left:1.25rem;margin:.5rem 0}.legal li{margin:.3rem 0}
+.legal p,.legal li{line-height:1.65}.legal ul,.legal ol.steps{padding-left:1.25rem;margin:.5rem 0}.legal li{margin:.3rem 0}
 .legal a{color:var(--accent)}
 .toc{margin:1.2rem 0 0}.toc ol{margin:.5rem 0 0;padding-left:1.3rem;columns:2;column-gap:2rem}.toc li{margin:.15rem 0;break-inside:avoid}
 @media(max-width:600px){.toc ol{columns:1}.legal h1{font-size:1.6rem}}
 
+.hero .row{justify-content:center}
+#app{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.shell{flex:1 0 auto;width:100%}.hero{width:100%;flex:1 0 auto}
+body.page{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}.page .legal{flex:1 0 auto;width:100%}
+.menu{display:none;position:relative}.menu summary{list-style:none}.menu summary::-webkit-details-marker{display:none}
+.menu .pop{position:absolute;right:0;top:calc(100% + .45rem);min-width:200px;display:flex;flex-direction:column;padding:.3rem;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.3);z-index:40}
+.menu .pop a{padding:.65rem .8rem;border-radius:8px;text-decoration:none;font-weight:600}.menu .pop a:hover{background:var(--bg)}
+@media(max-width:819px){.menu{display:block}.site-foot:not(.keep){display:none}}
