@@ -14,7 +14,7 @@
       "binding": "DB",
       "database_name": "roverify-db",
       // Replace with the Database ID shown on your D1 database's page in the Cloudflare dashboard.
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+      "database_id": "8ad62bc0-60bc-4d7c-aabb-bed7e1949f5d"
     }
   ]
 }
