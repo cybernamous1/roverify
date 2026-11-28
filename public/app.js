@@ -12,7 +12,7 @@ const ICONS = {
   grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"
 };
 const svg = d => { const n = document.createElementNS("http://www.w3.org/2000/svg", "svg"); n.setAttribute("viewBox", "0 0 24 24"); n.setAttribute("fill", "none"); n.setAttribute("stroke", "currentColor"); n.setAttribute("stroke-width", "2"); n.setAttribute("stroke-linecap", "round"); n.setAttribute("stroke-linejoin", "round"); const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", d); n.appendChild(p); return n; };
-const logo = () => { const d = h("span", { class: "logo" }); const s = svg("M5 12.5l4.5 4.5L19 7.5"); s.setAttribute("stroke", "#fff"); s.setAttribute("stroke-width", "3.2"); d.appendChild(s); return d; };
+const logo = big => h("img", { class: big ? "logo-big" : "logo", src: "/logo.png", alt: "RoVerify" });
 
 function h(tag, props, ...kids) {
   const el = document.createElement(tag);
@@ -71,7 +71,7 @@ const pageHead = (title, ...extra) => h("div", { class: "page-h" }, h("h1", {}, 
 function loginView() {
   const err = new URLSearchParams(location.search).get("error");
   const msgs = { denied: "Login was cancelled.", state: "Login expired. Please try again.", token: "Discord rejected the login. Check the redirect URL setup.", discord: "Could not reach Discord. Try again.", db: "Could not save your session. Try again.", rate: "Too many attempts. Wait a minute." };
-  app.replaceChildren(h("div", { class: "hero" }, h("div", { class: "row", style: null }, logo()),
+  app.replaceChildren(h("div", { class: "hero" }, logo(true),
     h("h1", {}, "Verify. Connect. Synchronize."),
     h("p", { class: "muted" }, "Manage Roblox binds for your Discord community, and choose which Roblox account you use in each server."),
     err ? h("p", { class: "alert bad" }, msgs[err] || "Login failed.") : null,

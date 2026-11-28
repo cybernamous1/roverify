@@ -1,7 +1,4 @@
--- RoVerify full schema (bot + dashboard). Safe to re-run (IF NOT EXISTS).
--- Fresh/old database: run delete.sql first, then this file.
 
--- Many Roblox accounts per Discord user; one Roblox account belongs to exactly one Discord user.
 CREATE TABLE IF NOT EXISTS linked_accounts (
   discord_user_id TEXT NOT NULL,
   roblox_user_id INTEGER NOT NULL UNIQUE,
@@ -10,7 +7,6 @@ CREATE TABLE IF NOT EXISTS linked_accounts (
   PRIMARY KEY (discord_user_id, roblox_user_id)
 ) WITHOUT ROWID;
 
--- Which linked account a user uses in which server.
 CREATE TABLE IF NOT EXISTS active_accounts (
   discord_user_id TEXT NOT NULL,
   guild_id TEXT NOT NULL,
@@ -37,8 +33,6 @@ CREATE TABLE IF NOT EXISTS guild_groups (
   UNIQUE (guild_id, group_id)
 );
 
--- Rankbinds, Groupbinds and Custombinds. discord_role_ids is a JSON array of role IDs.
--- Lower priority number = higher priority.
 CREATE TABLE IF NOT EXISTS binds (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   guild_id TEXT NOT NULL,
@@ -61,7 +55,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_bind_rank ON binds (guild_id, group_id, rob
 CREATE UNIQUE INDEX IF NOT EXISTS uq_bind_group ON binds (guild_id, group_id) WHERE type = 'group';
 CREATE UNIQUE INDEX IF NOT EXISTS uq_bind_custom ON binds (guild_id, name) WHERE type = 'custom';
 
--- No row = defaults (bind_mode all, cooldown 60s).
 CREATE TABLE IF NOT EXISTS guild_settings (
   guild_id TEXT PRIMARY KEY,
   bind_mode TEXT NOT NULL DEFAULT 'all' CHECK (bind_mode IN ('all','highest')),
@@ -70,7 +63,6 @@ CREATE TABLE IF NOT EXISTS guild_settings (
   updated_at INTEGER NOT NULL DEFAULT 0
 );
 
--- People RoVerify has synchronized in a server (also holds the per-member cooldown timestamp).
 CREATE TABLE IF NOT EXISTS guild_members (
   guild_id TEXT NOT NULL,
   discord_user_id TEXT NOT NULL,
@@ -82,7 +74,6 @@ CREATE TABLE IF NOT EXISTS guild_members (
   PRIMARY KEY (guild_id, discord_user_id)
 ) WITHOUT ROWID;
 
--- Dashboard login sessions (only a SHA-256 of the cookie token is stored).
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
   discord_user_id TEXT NOT NULL,

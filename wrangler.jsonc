@@ -3,7 +3,7 @@
   // Must match the Worker name in the Cloudflare dashboard.
   "name": "roverify",
   "main": "src/index.js",
-  "compatibility_date": "2026-11-27",
+  "compatibility_date": "2025-09-01",
   "observability": { "enabled": true },
   // Dashboard front-end (static files in ./public). Free; no extra service.
   "assets": { "directory": "./public" },
@@ -14,7 +14,7 @@
       "binding": "DB",
       "database_name": "roverify-db",
       // Replace with the Database ID shown on your D1 database's page in the Cloudflare dashboard.
-      "database_id": "8ad62bc0-60bc-4d7c-aabb-bed7e1949f5d"
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
     }
   ]
 }

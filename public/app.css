@@ -1,5 +1,5 @@
-:root{--bg:#f3f2ec;--surface:#fff;--ink:#171a2e;--muted:#667;--line:#e2e0d6;--accent:#0e9f6e;--accent-ink:#fff;--accent-soft:#dff5ec;--warn:#b45309;--warn-soft:#fdf0d9;--bad:#c0392b;--bad-soft:#fbe4e1;--shadow:0 1px 2px rgba(23,26,46,.06),0 6px 20px rgba(23,26,46,.05);--r:14px}
-@media (prefers-color-scheme:dark){:root{--bg:#101220;--surface:#191c30;--ink:#eceefb;--muted:#9aa0c0;--line:#2a2e4a;--accent:#34d399;--accent-ink:#06281c;--accent-soft:#12372e;--warn:#f5b45a;--warn-soft:#3a2d14;--bad:#ff8a7a;--bad-soft:#3d1c1a;--shadow:none}}
+:root{--bg:#f3f2ec;--surface:#fff;--ink:#171a2e;--muted:#667;--line:#e2e0d6;--accent:#1f6feb;--accent-ink:#fff;--accent-soft:#dfeafd;--warn:#b45309;--warn-soft:#fdf0d9;--bad:#c0392b;--bad-soft:#fbe4e1;--shadow:0 1px 2px rgba(23,26,46,.06),0 6px 20px rgba(23,26,46,.05);--r:14px}
+@media (prefers-color-scheme:dark){:root{--bg:#101220;--surface:#191c30;--ink:#eceefb;--muted:#9aa0c0;--line:#2a2e4a;--accent:#4da3ff;--accent-ink:#04152e;--accent-soft:#12284a;--warn:#f5b45a;--warn-soft:#3a2d14;--bad:#ff8a7a;--bad-soft:#3d1c1a;--shadow:none}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .boot{padding:3rem 1rem;text-align:center;color:var(--muted)}
@@ -8,8 +8,8 @@ h1,h2,h3{line-height:1.2;margin:0;letter-spacing:-.02em}h1{font-size:1.6rem}h2{f
 .muted{color:var(--muted)}.small{font-size:.85rem}.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
 .top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:.75rem;padding:.6rem 1rem;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:.55rem;font-weight:800;letter-spacing:-.03em;font-size:1.1rem;text-decoration:none}
-.logo{width:28px;height:28px;border-radius:9px;background:var(--accent);display:grid;place-items:center}
-.logo svg{width:18px;height:18px}
+.logo{width:34px;height:34px;border-radius:9px;object-fit:cover}
+.logo-big{width:200px;max-width:60vw;border-radius:28px;box-shadow:0 10px 40px rgba(31,111,235,.35)}
 .spacer{flex:1}
 .who{display:flex;align-items:center;gap:.5rem}
 .avatar{width:30px;height:30px;border-radius:50%;background:var(--accent-soft);display:grid;place-items:center;font-weight:700;font-size:.8rem;overflow:hidden;flex:none}
