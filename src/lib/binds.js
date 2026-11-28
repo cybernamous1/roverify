@@ -19,11 +19,13 @@ export const toBind = row => ({
   robloxRoleId: row.roblox_role_id, roleName: row.role_name, roleRank: row.role_rank,
   name: row.name, matchMode: row.match_mode,
   conditions: row.conditions ? parseJson(row.conditions, []) : null,
-  discordRoleIds: parseJson(row.discord_role_ids, [])
+  discordRoleIds: parseJson(row.discord_role_ids, []),
+  nickname: row.nickname || null
 });
 export const toSettings = row => ({
   bindMode: row?.bind_mode === "highest" ? "highest" : "all",
   verifiedRoleId: row?.verified_role_id || null,
+  bypassRoleId: row?.bypass_role_id || null,
   syncCooldown: Number(row?.sync_cooldown) || 60
 });
 
@@ -69,7 +71,9 @@ export function parseBindInput(body) {
   if (!roles.length || roles.length > MAX_ROLES_PER_BIND || !roles.every(isSnowflake)) {
     throw new UserError(`Choose 1–${MAX_ROLES_PER_BIND} Discord roles.`);
   }
-  const out = { type: body.type, discordRoleIds: roles, groupId: null, robloxRoleId: null, name: null, matchMode: "all", conditions: null };
+  const nickname = String(body.nickname ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  if (nickname.length > 60) throw new UserError("Nickname must be 60 characters or fewer.");
+  const out = { type: body.type, discordRoleIds: roles, nickname: nickname || null, groupId: null, robloxRoleId: null, name: null, matchMode: "all", conditions: null };
   if (out.type === "rank" || out.type === "group") out.groupId = parseRobloxId(body.groupId, "Group ID");
   if (out.type === "rank") out.robloxRoleId = parseRobloxId(body.robloxRoleId, "Roblox role ID");
   if (out.type === "custom") {
@@ -104,6 +108,13 @@ export function bindMatches(bind, memberships) {
   if (bind.type === "rank") return memberships.get(bind.groupId)?.roleId === bind.robloxRoleId;
   const test = c => conditionMatches(c, memberships);
   return bind.matchMode === "any" ? bind.conditions.some(test) : bind.conditions.every(test);
+}
+
+// Nickname templates: {roblox} = Roblox username, {name} = Discord account name (never the current nickname, so it cannot stack).
+export function renderNickname(template, { roblox, name }) {
+  if (!template) return null;
+  const text = String(template).replaceAll("{roblox}", roblox ?? "").replaceAll("{name}", name ?? "").trim();
+  return Array.from(text).slice(0, 32).join("").trim() || null;
 }
 
 export const bindLabel = bind =>
@@ -152,7 +163,7 @@ const DUPLICATE = {
   custom: "A Custombind with that name already exists."
 };
 const bindValues = b => [b.groupId, b.groupName, b.robloxRoleId, b.roleName, b.roleRank, b.name, b.matchMode,
-  b.conditions ? JSON.stringify(b.conditions) : null, JSON.stringify(b.discordRoleIds)];
+  b.conditions ? JSON.stringify(b.conditions) : null, JSON.stringify(b.discordRoleIds), b.nickname ?? null];
 
 export async function createBind(env, guildId, b) {
   const ts = now();
@@ -164,8 +175,8 @@ export async function createBind(env, guildId, b) {
   }
   // Atomic cap on binds per server: HAVING filters the single aggregate row.
   statements.push(env.DB.prepare(`INSERT INTO binds (guild_id, type, priority, group_id, group_name, roblox_role_id, role_name, role_rank,
-      name, match_mode, conditions, discord_role_ids, created_at, updated_at)
-    SELECT ?, ?, COALESCE(MAX(priority), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM binds WHERE guild_id = ? HAVING COUNT(*) < ?`)
+      name, match_mode, conditions, discord_role_ids, nickname, created_at, updated_at)
+    SELECT ?, ?, COALESCE(MAX(priority), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM binds WHERE guild_id = ? HAVING COUNT(*) < ?`)
     .bind(guildId, b.type, ...bindValues(b), ts, ts, guildId, MAX_BINDS));
   let results;
   try { results = await batch(env.DB, statements); }
@@ -185,7 +196,7 @@ export async function updateBind(env, guildId, id, b) {
       .bind(guildId, b.groupId, b.groupName));
   }
   statements.push(env.DB.prepare(`UPDATE binds SET group_id = ?, group_name = ?, roblox_role_id = ?, role_name = ?, role_rank = ?,
-      name = ?, match_mode = ?, conditions = ?, discord_role_ids = ?, updated_at = ? WHERE id = ? AND guild_id = ? AND type = ?`)
+      name = ?, match_mode = ?, conditions = ?, discord_role_ids = ?, nickname = ?, updated_at = ? WHERE id = ? AND guild_id = ? AND type = ?`)
     .bind(...bindValues(b), ts, id, guildId, b.type));
   let results;
   try { results = await batch(env.DB, statements); }
@@ -231,11 +242,18 @@ export async function saveSettings(env, guildId, body) {
     const problem = roleProblem(rc, guildId, verified);
     if (problem) throw new UserError(`Verified role: ${problem}.`);
   }
-  await exec(env.DB, `INSERT INTO guild_settings (guild_id, bind_mode, verified_role_id, sync_cooldown, updated_at) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(guild_id) DO UPDATE SET bind_mode = excluded.bind_mode, verified_role_id = excluded.verified_role_id,
-      sync_cooldown = excluded.sync_cooldown, updated_at = excluded.updated_at`, guildId, bindMode, verified, cooldown, now());
+  let bypass = null;
+  if (body.bypassRoleId) {
+    bypass = String(body.bypassRoleId);
+    if (!isSnowflake(bypass)) throw new UserError("Invalid bypass role.");
+    const rc = await getRoleContext(env, guildId);
+    if (bypass === guildId || !rc.byId.has(bypass)) throw new UserError("Bypass role: choose an existing role other than @everyone.");
+  }
+  await exec(env.DB, `INSERT INTO guild_settings (guild_id, bind_mode, verified_role_id, bypass_role_id, sync_cooldown, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(guild_id) DO UPDATE SET bind_mode = excluded.bind_mode, verified_role_id = excluded.verified_role_id, bypass_role_id = excluded.bypass_role_id,
+      sync_cooldown = excluded.sync_cooldown, updated_at = excluded.updated_at`, guildId, bindMode, verified, bypass, cooldown, now());
   invalidateConfig(guildId);
-  return { bindMode, verifiedRoleId: verified, syncCooldown: cooldown };
+  return { bindMode, verifiedRoleId: verified, bypassRoleId: bypass, syncCooldown: cooldown };
 }
 
 export async function getSettings(env, guildId) {

@@ -3,7 +3,7 @@ import { UserError, HttpError, code } from "./util.js";
 import { getUserGroups } from "./roblox.js";
 import { discordApi, getRoleContext, roleProblem, memberProblem, getMember } from "./discord.js";
 import { accountsStmt, pickActive } from "./accounts.js";
-import { getGuildConfig, bindMatches, bindLabel } from "./binds.js";
+import { getGuildConfig, bindMatches, bindLabel, renderNickname } from "./binds.js";
 
 const now = () => Math.floor(Date.now() / 1000);
 const FLOOR = { self: null, admin: 10, switch: 5, bulk: 0 }; // minimum seconds between syncs of one member
@@ -25,7 +25,8 @@ export function planSync({ binds, settings }, memberships) {
   for (const bind of applied) { bind.discordRoleIds.forEach(id => wanted.add(id)); report.push(`Matched ${bindLabel(bind)}`); }
   if (!applied.length) report.push("No binds matched this Roblox account.");
   if (settings.bindMode === "highest" && matched.length > 1) report.push(`${matched.length - 1} lower-priority match(es) ignored (priority mode).`);
-  return { wanted, managed, report };
+  // The highest-priority applied bind that defines a nickname template decides the nickname.
+  return { wanted, managed, report, nicknameTemplate: applied.find(b => b.nickname)?.nickname ?? null };
 }
 
 // kind: self | admin | switch | bulk. dryRun previews without changing anything.
@@ -51,22 +52,28 @@ export async function syncMember(env, guildId, targetId, { kind = "self", dryRun
     if (wait > 0) { const e = new HttpError(`Please wait ${wait}s before synchronizing again.`, 429); e.retryAfter = wait; throw e; }
   }
 
-  const memberships = new Map((await getUserGroups(active.id)).map(m => [m.groupId, m])); // throws on bad data: never strips roles
-  const plan = planSync(config, memberships);
   const member = await getMember(env, guildId, targetId);
   if (!member) throw new UserError("That user is not in this server.");
   const current = new Set(member.roles || []);
+  // Members holding the bypass role are skipped entirely: no role changes and no nickname change.
+  const bypassed = !!config.settings.bypassRoleId && current.has(config.settings.bypassRoleId);
+  const plan = bypassed
+    ? { wanted: new Set(), managed: new Set(), report: ["This member has the bypass role, so roles and nickname were left unchanged."], nicknameTemplate: null }
+    : planSync(config, new Map((await getUserGroups(active.id)).map(m => [m.groupId, m]))); // throws on bad data: never strips roles
   const toAdd = [...plan.wanted].filter(id => !current.has(id));
   const toRemove = [...plan.managed].filter(id => !plan.wanted.has(id) && current.has(id));
+  const accountName = member.user?.global_name || member.user?.username || "";
+  const desiredNick = renderNickname(plan.nicknameTemplate, { roblox: active.username, name: accountName });
+  const needNick = !!desiredNick && desiredNick !== (member.nick || "");
 
-  const result = { account: { id: active.id, username: active.username }, report: plan.report, added: [], removed: [], problems: [], dryRun, status: "ok" };
-  const label = member.nick || member.user?.global_name || member.user?.username || "";
+  const result = { account: { id: active.id, username: active.username }, report: plan.report, added: [], removed: [], problems: [], nickname: null, bypassed, dryRun, status: bypassed ? "bypass" : "ok" };
+  const label = member.nick || accountName;
 
-  if (toAdd.length || toRemove.length) {
+  if (toAdd.length || toRemove.length || needNick) {
     const rc = await getRoleContext(env, guildId);
     const nameOf = id => rc.byId.get(id)?.name ?? id;
     if (dryRun) {
-      result.added = toAdd.map(nameOf); result.removed = toRemove.map(nameOf);
+      result.added = toAdd.map(nameOf); result.removed = toRemove.map(nameOf); if (needNick) result.nickname = desiredNick;
     } else {
       const blocked = memberProblem(rc, member);
       if (blocked) { result.problems.push(blocked); result.status = "blocked"; }
@@ -87,6 +94,19 @@ export async function syncMember(env, guildId, targetId, { kind = "self", dryRun
         };
         await apply(toAdd, "PUT");
         await apply(toRemove, "DELETE");
+        if (needNick) {
+          if (!rc.canManageNicknames) { result.problems.push("Can't change the nickname: I don't have the Manage Nicknames permission."); result.status = "partial"; }
+          else {
+            try {
+              await discordApi(env, `/guilds/${guildId}/members/${targetId}`, { method: "PATCH", body: JSON.stringify({ nick: desiredNick }), headers: { "X-Audit-Log-Reason": "RoVerify synchronization" } });
+              result.nickname = desiredNick;
+            } catch (error) {
+              result.problems.push(`Couldn't change the nickname: ${error.message}`);
+              result.status = "partial";
+              if (error.status === 429) throw error;
+            }
+          }
+        }
       }
     }
   }
@@ -106,7 +126,8 @@ export function formatReport(result) {
   const lines = [`Roblox account: ${code("@" + result.account.username)}`, ...result.report];
   for (const name of result.added) lines.push(`${result.dryRun ? "Would add" : "Added"} ${code(name)}.`);
   for (const name of result.removed) lines.push(`${result.dryRun ? "Would remove" : "Removed"} ${code(name)}.`);
+  if (result.nickname) lines.push(`${result.dryRun ? "Would set" : "Set"} nickname to ${code(result.nickname)}.`);
   lines.push(...result.problems);
-  if (!result.added.length && !result.removed.length && !result.problems.length) lines.push("No role changes needed.");
+  if (!result.bypassed && !result.added.length && !result.removed.length && !result.nickname && !result.problems.length) lines.push("No role changes needed.");
   return lines;
 }
