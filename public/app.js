@@ -66,7 +66,7 @@ function shell(content, guild, active) {
   app.replaceChildren(top, h("div", { class: "shell" }, nav, h("main", {}, content, siteFooter())));
 }
 const ext = (label, href) => h("a", { href, target: "_blank", rel: "noopener" }, label);
-const siteFooter = () => h("footer", { class: "site-foot" }, ext("Terms of Use", "/terms"), ext("Privacy Policy", "/privacy"), h("span", {}, "Not affiliated with Roblox or Discord."));
+const siteFooter = () => h("footer", { class: "site-foot" }, ext("Terms of Use", "/terms"), ext("Privacy Policy", "/privacy"), ext("Discord", "https://discord.gg/VvnW6Rz6EN"), h("a", { href: "mailto:roverify@gmail.com" }, "Email"));
 const pageHead = (title, ...extra) => h("div", { class: "page-h" }, h("h1", {}, title), h("span", { class: "spacer" }), ...extra);
 
 // ---- Views ------------------------------------------------------------------------
