@@ -40,7 +40,7 @@
 <h2 id="s4">4. Setting Up a Server</h2>
 <p>Managers (Administrator or Manage Server) can configure a server.</p>
 <ol class="steps">
-<li>Invite RoVerify to your server and keep its role <strong>above</strong> every role it should assign. It needs the Manage Roles permission.</li>
+<li>Invite RoVerify to your server and keep its role <strong>above</strong> every role it should assign. It needs the Manage Roles permission, and Manage Nicknames if you use nicknames.</li>
 <li>Log in to the dashboard, choose <strong>Servers</strong>, then <strong>Open dashboard</strong> for your server.</li>
 <li>Create binds under <strong>Binds</strong> (see Section 5), adjust <strong>Settings</strong>, and ask members to sync, or run a sync from <strong>Sync</strong>.</li>
 </ol>
@@ -52,11 +52,12 @@
 <li><strong>Groupbind:</strong> gives roles to every member of a Roblox group, whatever their role.</li>
 <li><strong>Custombind:</strong> gives roles when one to five conditions on a group are met, combined with ALL or ANY. Conditions include being a member, holding an exact role ID, or a rank at least, at most or between values, and each can be inverted.</li>
 </ul>
-<p>Roblox roles are matched by their role ID, not their rank number.</p>
+<p>Each bind can also set an optional <strong>nickname</strong>, such as [Cadet] {roblox}. {roblox} is replaced by the member's Roblox username and {name} by their Discord name, and nicknames are cut to Discord's 32-character limit. If several binds match, the highest-priority bind with a nickname is used. Binds without a nickname leave nicknames unchanged. Roblox roles are matched by their role ID, not their rank number.</p>
 <h2 id="s6">6. Settings and Syncing</h2>
 <ul>
 <li><strong>Priority mode:</strong> stack gives roles from every matching bind, while highest priority gives only the first matching bind.</li>
 <li><strong>Verified role:</strong> an optional role for every member with a linked account.</li>
+<li><strong>Bypass role:</strong> an optional role that exempts members from synchronization. RoVerify adds or removes no roles and changes no nickname for anyone who holds it.</li>
 <li><strong>Self-sync cooldown:</strong> the minimum time between a member's own syncs, from 30 to 3600 seconds.</li>
 <li><strong>Sync:</strong> preview or sync one member, or sync everyone who has synced before. Recently synced members are skipped.</li>
 </ul>
@@ -66,6 +67,7 @@
 <li><strong>Linked account:</strong> a Roblox account verified as yours.</li>
 <li><strong>Active account:</strong> the linked account a particular server uses for you.</li>
 <li><strong>Sync:</strong> comparing your Roblox groups with a server's binds and updating your roles.</li>
+<li><strong>Bypass role:</strong> a role that makes RoVerify skip a member during synchronization.</li>
 <li><strong>Manager:</strong> a member with Administrator or Manage Server permission.</li>
 <li><strong>Role ID:</strong> the number Roblox uses to identify a group role. It differs from the rank number.</li>
 </ul>
@@ -74,6 +76,7 @@
 <li><strong>Code not found:</strong> save your Roblox profile and confirm the code is exactly as shown, then verify again before it expires.</li>
 <li><strong>Already linked:</strong> the Roblox account belongs to another Discord account, which must remove it first.</li>
 <li><strong>A role was not given:</strong> check that RoVerify has Manage Roles and that its role is above the role. RoVerify cannot change the server owner or members whose top role is at or above its own.</li>
+<li><strong>A nickname was not changed:</strong> RoVerify needs the Manage Nicknames permission and cannot change the nickname of the server owner or of members whose top role is at or above its own.</li>
 <li><strong>Please wait:</strong> a cooldown or rate limit applies. Try again shortly.</li>
 <li><strong>Roblox or Discord errors:</strong> these services may be busy. Try again later.</li>
 </ul>

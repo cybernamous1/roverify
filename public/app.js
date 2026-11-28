@@ -137,7 +137,8 @@ async function bindsView(g) {
     h("span", { class: "prio", title: "Priority" }, String(i + 1)),
     h("div", { class: "stack", style: null }, h("div", { class: "row" }, h("span", { class: "badge" + (b.type === "custom" ? " warn" : b.type === "group" ? " gray" : "") }, b.type === "rank" ? "Rankbind" : b.type === "group" ? "Groupbind" : "Custombind"), h("strong", {}, bindTitle(b))),
       b.type === "custom" ? h("div", { class: "muted small" }, `Match ${b.matchMode === "any" ? "ANY" : "ALL"}: ` + b.conditions.map(condText).join(" · ")) : null,
-      h("div", { class: "row" }, "→", b.discordRoleIds.map(id => roleChip(roles, id)))),
+      h("div", { class: "row" }, "→", b.discordRoleIds.map(id => roleChip(roles, id))),
+      b.nickname ? h("div", { class: "muted small" }, `Nickname: ${b.nickname}`) : null),
     h("div", { class: "acts" },
       h("button", { class: "btn s", disabled: i === 0, "aria-label": "Move up", onclick: () => move(i, -1) }, "▲"),
       h("button", { class: "btn s", disabled: i === binds.length - 1, "aria-label": "Move down", onclick: () => move(i, 1) }, "▼"),
@@ -153,7 +154,7 @@ function modal(title, body, footer) {
 
 function bindEditor(g, roles, existing, done) {
   const st = { type: existing?.type || "rank", groupId: existing?.groupId || "", roleId: existing?.robloxRoleId || "", groupRoles: [], name: existing?.name || "", mode: existing?.matchMode || "all",
-    conds: existing?.conditions ? existing.conditions.map(c => ({ ...c })) : [{ group: "", kind: "member", not: false }], picked: new Set(existing?.discordRoleIds || []) };
+    conds: existing?.conditions ? existing.conditions.map(c => ({ ...c })) : [{ group: "", kind: "member", not: false }], picked: new Set(existing?.discordRoleIds || []), nickname: existing?.nickname || "" };
   const body = h("div", { class: "stack" });
   const bg = modal(existing ? "Edit bind" : "New bind", body, null);
   async function loadGroup() {
@@ -190,8 +191,11 @@ function bindEditor(g, roles, existing, done) {
       const dot = h("span", { class: "dot" }); if (r.color) dot.style.setProperty("background", r.color);
       return h("label", { class: r.problem ? "off" : "", title: r.problem || "" }, h("input", { type: "checkbox", disabled: !!r.problem, checked: st.picked.has(r.id), onchange: e => { e.target.checked ? st.picked.add(r.id) : st.picked.delete(r.id); } }), dot, r.name);
     })), h("span", { class: "muted small" }, "Greyed-out roles are above RoVerify's role, managed by an integration, or RoVerify lacks Manage Roles.")));
+    parts.push(h("div", { class: "field" }, h("label", {}, "Nickname (optional)"),
+      h("input", { type: "text", maxlength: "60", placeholder: "e.g. [Cadet] {roblox}", value: st.nickname, oninput: e => { st.nickname = e.target.value; } }),
+      h("span", { class: "muted small" }, "{roblox} = Roblox username, {name} = Discord name. Needs the Manage Nicknames permission. If several binds match, the highest-priority bind with a nickname is used. Leave empty to leave nicknames unchanged.")));
     const save = h("button", { class: "btn p", onclick: e => run(e.target, async () => {
-      const payload = { type: st.type, discordRoleIds: [...st.picked] };
+      const payload = { type: st.type, discordRoleIds: [...st.picked], nickname: st.nickname };
       if (st.type !== "custom") payload.groupId = st.groupId;
       if (st.type === "rank") payload.robloxRoleId = st.roleId;
       if (st.type === "custom") { payload.name = st.name; payload.matchMode = st.mode; payload.conditions = st.conds.map(c => ({ group: c.group, kind: c.kind, not: !!c.not, roleId: c.roleId, rank: c.rank, rank2: c.rank2 })); }
@@ -225,7 +229,8 @@ function resultPanel(r) {
   return h("div", { class: "card stack" }, h("strong", {}, `${r.dryRun ? "Preview" : "Result"} · @${r.account.username}`), r.report.map(l => h("div", { class: "muted" }, l)),
     r.added.length ? h("div", { class: "row" }, h("span", { class: "badge" }, r.dryRun ? "Would add" : "Added"), r.added.map(n => h("span", { class: "chip" }, n))) : null,
     r.removed.length ? h("div", { class: "row" }, h("span", { class: "badge bad" }, r.dryRun ? "Would remove" : "Removed"), r.removed.map(n => h("span", { class: "chip" }, n))) : null,
-    r.problems.map(p => h("div", { class: "alert" }, p)), !r.added.length && !r.removed.length && !r.problems.length ? h("div", { class: "alert ok" }, "No role changes needed.") : null);
+    r.nickname ? h("div", { class: "row" }, h("span", { class: "badge" }, r.dryRun ? "Would set nickname" : "Nickname set"), h("span", { class: "chip" }, r.nickname)) : null,
+    r.problems.map(p => h("div", { class: "alert" }, p)), !r.bypassed && !r.added.length && !r.removed.length && !r.nickname && !r.problems.length ? h("div", { class: "alert ok" }, "No role changes needed.") : null);
 }
 
 async function syncView(g) {
@@ -260,6 +265,9 @@ async function settingsView(g) {
       h("option", { value: "all", selected: st.bindMode === "all" }, "Stack: give roles from every matching bind"), h("option", { value: "highest", selected: st.bindMode === "highest" }, "Highest priority only: first matching bind wins"))),
     h("div", { class: "field" }, h("label", {}, "Verified role (optional)"), h("select", { onchange: e => { st.verifiedRoleId = e.target.value || null; } },
       h("option", { value: "" }, "None"), roles.map(r => h("option", { value: r.id, disabled: !!r.problem, selected: r.id === st.verifiedRoleId }, r.name + (r.problem ? " (unavailable)" : ""))))),
+    h("div", { class: "field" }, h("label", {}, "Bypass role (optional)"), h("select", { onchange: e => { st.bypassRoleId = e.target.value || null; } },
+      h("option", { value: "" }, "None"), roles.map(r => h("option", { value: r.id, selected: r.id === st.bypassRoleId }, r.name))),
+      h("span", { class: "muted small" }, "Members with this role are skipped by synchronization: RoVerify will not add or remove any roles or change their nickname.")),
     h("div", { class: "field" }, h("label", {}, "Self-sync cooldown (seconds, 30–3600)"), h("input", { type: "number", min: "30", max: "3600", value: st.syncCooldown, oninput: e => { st.syncCooldown = e.target.value; } })),
     h("button", { class: "btn p", onclick: e => run(e.target, async () => { Object.assign(st, await api("PUT", `/api/guilds/${g.id}/settings`, st)); toast("Settings saved."); }) }, "Save settings")));
 }

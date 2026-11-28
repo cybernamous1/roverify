@@ -22,7 +22,7 @@
 <p><strong>From Discord when you log in.</strong> Through Discord OAuth2 (scopes "identify" and "guilds") we receive your Discord user ID, username or display name, avatar identifier, and the list of servers you belong to, including each server's ID, name, icon, whether you own it, and your permission flags. We do not receive your email address.</p>
 <p><strong>Account linking data.</strong> Your Roblox user ID and username, the time you verified, which Roblox account you selected as active in each Discord server, and a temporary verification code with the Roblox account it was issued for and its expiry time.</p>
 <p><strong>Synchronization records.</strong> For each server where you synchronize: the server ID, your Discord ID, the linked Roblox user ID and username, your display name in that server, and the time and result of your last synchronization.</p>
-<p><strong>Server configuration.</strong> For managers: binds and their priorities, Roblox group IDs, names, role IDs and ranks, conditions, Discord role IDs, the optional verified role, priority mode and cooldown settings.</p>
+<p><strong>Server configuration.</strong> For managers: binds and their priorities, Roblox group IDs, names, role IDs and ranks, conditions, Discord role IDs, nickname templates, the optional verified role and bypass role, priority mode and cooldown settings.</p>
 <p><strong>Discord interaction data.</strong> When you use a command or the bot acts in a server, Discord sends us your user ID, server ID, your roles and permissions in that server, and the command inputs you provide. We read server roles and member roles to apply synchronization and to check hierarchy and permissions; we do not read or store message content.</p>
 <p><strong>Public Roblox data.</strong> To provide the Service we request public information from Roblox, such as usernames, display names, profile descriptions (read to check your verification code; the description is not stored by RoVerify), group memberships and roles, avatar thumbnails, and public inventory records for the Game Pass check.</p>
 <p><strong>Technical data.</strong> Cloudflare processes IP addresses and request metadata when you reach the Service. Operational logs record diagnostic information such as error details. IP addresses are used transiently in memory for rate limiting and are not stored in the RoVerify database.</p>
@@ -39,7 +39,7 @@
 <p>We use information to:</p>
 <ul>
 <li>verify and link Roblox accounts and apply your per-server active account selection;</li>
-<li>synchronize Discord roles according to each server's binds, which is an automated process driven by the server's configuration and your Roblox data;</li>
+<li>synchronize Discord roles, and nicknames where a server has set them, according to each server's binds, which is an automated process driven by the server's configuration and your Roblox data;</li>
 <li>authenticate you and verify, directly with Discord, what you are permitted to manage;</li>
 <li>secure the Service, prevent abuse and enforce rate limits and the Terms;</li>
 <li>diagnose faults and maintain reliability;</li>
