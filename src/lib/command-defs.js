@@ -1,0 +1,40 @@
+// Single source of truth for slash commands (used by the protected /admin/register-commands route).
+const str = (name, description, extra = {}) => ({ type: 3, name, description, required: true, ...extra });
+const username = str("username", "Roblox username", { min_length: 3, max_length: 20 });
+const id = (name, description) => str(name, description, { min_length: 1, max_length: 15 });
+const GUILD_ONLY = [0];
+
+export const COMMANDS = [
+  { name: "account", description: "Look up a public Roblox account", options: [username] },
+  { name: "verify", description: "Verify and link your Roblox account", options: [
+    { type: 1, name: "start", description: "Start verification", options: [username] },
+    { type: 1, name: "confirm", description: "Confirm the code in your Roblox profile" }
+  ]},
+  { name: "unlink", description: "Unlink a Roblox account", options: [
+    { type: 3, name: "username", description: "Which account (only needed if you linked several)", required: false, min_length: 3, max_length: 20 }
+  ]},
+  { name: "group", description: "Configure Roblox group synchronization", default_member_permissions: "32", contexts: GUILD_ONLY, options: [
+    { type: 1, name: "add", description: "Add a Roblox group", options: [id("group_id", "Roblox group ID")] },
+    { type: 1, name: "list", description: "List configured groups" },
+    { type: 1, name: "bind", description: "Give a Discord role to every member of a Roblox group", options: [
+      id("group_id", "Roblox group ID"),
+      { type: 8, name: "discord_role", description: "Discord role to assign", required: true }
+    ]},
+    { type: 1, name: "unbind", description: "Remove a group bind", options: [
+      id("group_id", "Roblox group ID"),
+      { type: 8, name: "discord_role", description: "Discord role to stop assigning", required: true }
+    ]},
+    { type: 1, name: "map", description: "Map a Roblox group role ID to a Discord role", options: [
+      id("group_id", "Roblox group ID"),
+      id("roblox_role_id", "Roblox group role ID (not the rank number)"),
+      { type: 8, name: "discord_role", description: "Discord role to assign", required: true }
+    ]}
+  ]},
+  // Members can sync themselves; syncing someone else needs Manage Server (checked at runtime).
+  { name: "sync", description: "Synchronize Discord roles from Roblox group roles", contexts: GUILD_ONLY, options: [
+    { type: 6, name: "member", description: "Member to synchronize (requires Manage Server)", required: false }
+  ]},
+  { name: "gamepass", description: "Best-effort public Game Pass ownership check", options: [
+    username, id("gamepass_id", "Game Pass ID")
+  ]}
+];

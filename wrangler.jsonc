@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Must match the Worker name in the Cloudflare dashboard.
+  "name": "roverify",
+  "main": "src/index.js",
+  "compatibility_date": "2025-09-01",
+  "observability": { "enabled": true },
+  // Dashboard front-end (static files in ./public). Free; no extra service.
+  "assets": { "directory": "./public" },
+  // Optional: set PUBLIC_URL here (or as a Text variable) if you use a custom domain, e.g. "https://verify.example.com".
+  // "vars": { "PUBLIC_URL": "https://roverify.YOUR-SUBDOMAIN.workers.dev" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "roverify-db",
+      // Replace with the Database ID shown on your D1 database's page in the Cloudflare dashboard.
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+    }
+  ]
+}
