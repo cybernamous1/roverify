@@ -83,7 +83,8 @@ export async function getUser(userId) {
     name: data.name,
     displayName: typeof data.displayName === "string" ? data.displayName : data.name,
     description: typeof data.description === "string" ? data.description : "",
-    isBanned: data.isBanned === true
+    isBanned: data.isBanned === true,
+    created: typeof data.created === "string" ? data.created : null
   };
 }
 
@@ -153,3 +154,14 @@ export function getHeadshots(ids) {
     } catch { return {}; }
   });
 }
+
+// Friends/followers for the /account card. Best effort: null when Roblox doesn't answer.
+export const getSocialCounts = userId => memo(`rb:social:${userId}`, 300_000, async () => {
+  const id = parseRobloxId(userId, "User ID");
+  const count = async kind => {
+    try { const { ok, data } = await request(`https://friends.roblox.com/v1/users/${id}/${kind}/count`); return ok && Number.isInteger(data?.count) ? data.count : null; }
+    catch { return null; }
+  };
+  const [friends, followers] = await Promise.all([count("friends"), count("followers")]);
+  return { friends, followers };
+});

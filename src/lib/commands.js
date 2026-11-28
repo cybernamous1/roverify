@@ -1,4 +1,4 @@
-import { lookupUsername, getUser, getGroup, getGroupRoles, checkGamePassOwnership, parseRobloxId } from "./roblox.js";
+import { lookupUsername, getUser, getHeadshots, getSocialCounts, getGroup, getGroupRoles, checkGamePassOwnership, parseRobloxId } from "./roblox.js";
 import { discordApi, editOriginalResponse, getRoleContext, roleProblem } from "./discord.js";
 import { first, all, exec, DbError } from "./db.js";
 import { startVerification, confirmVerification, listAccounts, removeAccount } from "./accounts.js";
@@ -20,10 +20,35 @@ function requireManager(interaction) {
 }
 
 const handlers = {
-  async account({ options }) {
+  async account({ options }, env) {
     const found = await lookupUsername(opt(options, "username"));
-    const profile = await getUser(found.id);
-    return `${code(profile.displayName)} (@${profile.name})\nRoblox ID: ${profile.id}\nBanned: ${profile.isBanned ? "Yes" : "No"}\n${profile.description.slice(0, 600) || "No profile description."}\nhttps://www.roblox.com/users/${profile.id}/profile`;
+    const [profile, shots, social, linked] = await Promise.all([
+      getUser(found.id), getHeadshots([found.id]), getSocialCounts(found.id),
+      first(env.DB, "SELECT 1 AS x FROM linked_accounts WHERE roblox_user_id = ?", found.id)
+    ]);
+    const created = profile.created ? Math.floor(Date.parse(profile.created) / 1000) : null;
+    const num = n => (n === null ? "—" : n.toLocaleString("en-US"));
+    const url = `https://www.roblox.com/users/${profile.id}/profile`;
+    return {
+      embeds: [{
+        title: profile.displayName,
+        url,
+        description: profile.description.trim().slice(0, 350) || "*No profile description.*",
+        color: profile.isBanned ? 0xE5484D : 0x1F6FEB,
+        thumbnail: shots[profile.id] ? { url: shots[profile.id] } : undefined,
+        fields: [
+          { name: "Username", value: `@${profile.name}`, inline: true },
+          { name: "User ID", value: code(profile.id), inline: true },
+          { name: "Status", value: profile.isBanned ? "🚫 Banned" : "✅ Active", inline: true },
+          { name: "Account created", value: created ? `<t:${created}:D>\n(<t:${created}:R>)` : "—", inline: true },
+          { name: "Friends", value: num(social.friends), inline: true },
+          { name: "Followers", value: num(social.followers), inline: true },
+          { name: "RoVerify", value: linked ? "✅ Verified & linked" : "Not linked to a Discord account", inline: false }
+        ],
+        footer: { text: "RoVerify • Public Roblox data" }
+      }],
+      components: [{ type: 1, components: [{ type: 2, style: 5, label: "View on Roblox", url }] }]
+    };
   },
 
   async verify({ options, userId }, env) {

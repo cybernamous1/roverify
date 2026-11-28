@@ -37,7 +37,9 @@ export async function editOriginalResponse(interaction, env, content) {
     const response = await fetch(`${API}/webhooks/${env.DISCORD_APPLICATION_ID}/${interaction.token}/messages/@original`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ content: String(content).slice(0, 1900), allowed_mentions: { parse: [] } }),
+      body: JSON.stringify(typeof content === "object" && content !== null
+        ? { ...content, allowed_mentions: { parse: [] } }
+        : { content: String(content).slice(0, 1900), allowed_mentions: { parse: [] } }),
       signal: AbortSignal.timeout(8000)
     });
     if (!response.ok) console.error("[discord] Could not edit deferred response: HTTP", response.status);
