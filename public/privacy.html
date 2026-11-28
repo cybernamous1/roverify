@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="How RoVerify collects, uses, shares and protects personal information.">
+<title>Privacy Policy · RoVerify</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="top"><a class="brand" href="/"><img class="logo" src="/logo.png" alt="">RoVerify</a><span class="spacer"></span><a class="btn s" href="/">Dashboard</a></header>
+<main class="legal">
+<h1>Privacy Policy</h1>
+<p class="muted small">Last updated: November 28, 2026</p>
+<nav class="card toc" aria-label="Contents"><strong>Contents</strong><ol><li><a href="#s1">Who Is Responsible</a></li><li><a href="#s2">Information We Collect</a></li><li><a href="#s3">Cookies and Local Storage</a></li><li><a href="#s4">How We Use Information</a></li><li><a href="#s5">Legal Bases</a></li><li><a href="#s6">How Information Is Shared</a></li><li><a href="#s7">Retention</a></li><li><a href="#s8">Security</a></li><li><a href="#s9">Your Rights and Choices</a></li><li><a href="#s10">International Transfers</a></li><li><a href="#s11">Children</a></li><li><a href="#s12">Third-Party Services</a></li><li><a href="#s13">Changes to This Policy</a></li><li><a href="#s14">Contact</a></li></ol></nav>
+<p>This Privacy Policy explains how RoVerify, an independently operated platform ("RoVerify", "we", "us"), collects, uses, shares and protects personal information when you use its website, web dashboard and Discord bot (the "Service"). It should be read together with the <a href="/terms">Terms of Use</a>.</p>
+<h2 id="s1">1. Who Is Responsible</h2>
+<p>RoVerify decides how personal information is processed for account linking, dashboard access, security and operation of the Service. Server managers decide how the Service is configured in their own Discord servers (for example which roles are tied to which Roblox groups) and are responsible for how they use information shown to them as described in Section 6.</p>
+<h2 id="s2">2. Information We Collect</h2>
+<p><strong>From Discord when you log in.</strong> Through Discord OAuth2 (scopes "identify" and "guilds") we receive your Discord user ID, username or display name, avatar identifier, and the list of servers you belong to, including each server's ID, name, icon, whether you own it, and your permission flags. We do not receive your email address.</p>
+<p><strong>Account linking data.</strong> Your Roblox user ID and username, the time you verified, which Roblox account you selected as active in each Discord server, and a temporary verification code with the Roblox account it was issued for and its expiry time.</p>
+<p><strong>Synchronization records.</strong> For each server where you synchronize: the server ID, your Discord ID, the linked Roblox user ID and username, your display name in that server, and the time and result of your last synchronization.</p>
+<p><strong>Server configuration.</strong> For managers: binds and their priorities, Roblox group IDs, names, role IDs and ranks, conditions, Discord role IDs, the optional verified role, priority mode and cooldown settings.</p>
+<p><strong>Discord interaction data.</strong> When you use a command or the bot acts in a server, Discord sends us your user ID, server ID, your roles and permissions in that server, and the command inputs you provide. We read server roles and member roles to apply synchronization and to check hierarchy and permissions; we do not read or store message content.</p>
+<p><strong>Public Roblox data.</strong> To provide the Service we request public information from Roblox, such as usernames, display names, profile descriptions (read to check your verification code; the description is not stored by RoVerify), group memberships and roles, avatar thumbnails, and public inventory records for the Game Pass check.</p>
+<p><strong>Technical data.</strong> Cloudflare processes IP addresses and request metadata when you reach the Service. Operational logs record diagnostic information such as error details. IP addresses are used transiently in memory for rate limiting and are not stored in the RoVerify database.</p>
+<p><strong>What we do not collect.</strong> Roblox passwords or authentication cookies, Discord passwords or email, payment information, direct messages, or message content. The Service has no advertising and no analytics or tracking tools.</p>
+<h2 id="s3">3. Cookies and Local Storage</h2>
+<p>The Service uses only what is needed to operate:</p>
+<ul>
+<li><strong>__Host-rv_session</strong>: keeps you logged in to the dashboard. It is HttpOnly, Secure and SameSite=Lax and lasts up to seven days or until you log out.</li>
+<li><strong>__Host-rv_state</strong>: protects the login process against forgery. It lasts ten minutes at most.</li>
+<li><strong>rv_guild</strong> (browser local storage): remembers the last server you opened. It stays until you clear your browser data.</li>
+</ul>
+<p>These are strictly necessary for the Service. There are no advertising, analytics or third-party tracking cookies.</p>
+<h2 id="s4">4. How We Use Information</h2>
+<p>We use information to:</p>
+<ul>
+<li>verify and link Roblox accounts and apply your per-server active account selection;</li>
+<li>synchronize Discord roles according to each server's binds, which is an automated process driven by the server's configuration and your Roblox data;</li>
+<li>authenticate you and verify, directly with Discord, what you are permitted to manage;</li>
+<li>secure the Service, prevent abuse and enforce rate limits and the Terms;</li>
+<li>diagnose faults and maintain reliability;</li>
+<li>meet legal obligations.</li>
+</ul>
+<p>We do not sell personal information, do not share it for advertising, and do not build advertising profiles.</p>
+<h2 id="s5">5. Legal Bases</h2>
+<p>Where data protection law requires a legal basis, we rely on: performance of the agreement with you, so that we can provide the features you request; our legitimate interests in operating, securing and improving a reliable service and preventing abuse; your consent where we ask for it, including your authorization on Discord, which you can withdraw by revoking it; and legal obligations.</p>
+<h2 id="s6">6. How Information Is Shared</h2>
+<ul>
+<li><strong>Server managers.</strong> Managers of a server where you synchronize can see your Discord name, linked Roblox username and ID, and last synchronization time and status. Roles you receive are visible in the server and may appear in its audit log.</li>
+<li><strong>Service providers.</strong> Cloudflare provides hosting, compute, database storage and logging for the Service.</li>
+<li><strong>Discord and Roblox.</strong> We send requests to their interfaces to operate the Service, including role changes on Discord and lookups of Roblox users and groups. Roblox receives these requests from our infrastructure rather than your device. Your browser loads avatars and icons directly from Discord and Roblox content networks, which therefore receive your IP address and device information.</li>
+<li><strong>Legal and safety.</strong> We may disclose information where required by law or to protect the rights, safety and security of users, the Service or others.</li>
+<li><strong>Business changes.</strong> Information may transfer as part of a reorganization or transfer of the Service, subject to this Policy.</li>
+</ul>
+<p>Your linked accounts are not published publicly by RoVerify.</p>
+<h2 id="s7">7. Retention</h2>
+<p>We keep personal information only as long as necessary for the purposes in this Policy:</p>
+<ul>
+<li><strong>Linked accounts and active selections:</strong> until you remove the account in the dashboard or with the unlink command. Removing an account also deletes its synchronization records, active selections and pending codes.</li>
+<li><strong>Verification codes:</strong> short-lived. They expire fifteen minutes after issue, are deleted once used, and expired codes are cleared during routine operation.</li>
+<li><strong>Sessions:</strong> until you log out or the session expires. Expired sessions are cleared during routine operation. Your Discord access token is revoked immediately after login and is not stored.</li>
+<li><strong>Synchronization records:</strong> while the linked account remains and the server continues to use the Service.</li>
+<li><strong>Server configuration:</strong> until a manager deletes it or it is no longer needed to operate the Service.</li>
+<li><strong>Logs:</strong> for the time Cloudflare retains them under the configuration of the Service, and only as needed for diagnostics and security.</li>
+</ul>
+<p>We may keep limited information longer where needed to comply with law, resolve disputes or protect the Service. Removing a link does not remove roles already granted; those are changed at the next synchronization or by the server.</p>
+<h2 id="s8">8. Security</h2>
+<p>We protect information using encrypted connections, random session tokens stored only as hashes, HttpOnly cookies, same-origin and CSRF checks on dashboard actions, a strict content security policy, parameterized database queries, verification of Discord request signatures, live permission checks with Discord, rate limiting, and secrets held outside source code. Access to the Service's infrastructure is limited to its operator. No method of transmission or storage is completely secure. Where law requires, we will notify affected people and authorities of a breach.</p>
+<h2 id="s9">9. Your Rights and Choices</h2>
+<p>Depending on where you live, you may have the right to access, correct, delete, restrict or object to the processing of your personal information, to receive a copy of it, to withdraw consent, and to complain to a data protection authority. We do not sell or share personal information for cross-context advertising, and we do not discriminate against anyone for exercising their rights. You can act directly:</p>
+<ul>
+<li>review, switch and remove linked Roblox accounts in the dashboard, or use the unlink command;</li>
+<li>log out to delete your session;</li>
+<li>revoke RoVerify's access under Authorized Apps in your Discord settings;</li>
+<li>clear cookies and local storage in your browser;</li>
+<li>ask a server manager about server configuration and roles.</li>
+</ul>
+<p>Other requests may be submitted through the contact method published on the RoVerify website. We may need to confirm your identity through your Discord login and will respond within the time required by applicable law.</p>
+<h2 id="s10">10. International Transfers</h2>
+<p>Cloudflare operates a global network, and Discord and Roblox operate internationally, so information may be processed in countries other than your own. Where applicable law requires safeguards for such transfers, we rely on the mechanisms our providers make available.</p>
+<h2 id="s11">11. Children</h2>
+<p>The Service is not intended for anyone below the minimum age required to use Discord in their country, or below the age of digital consent where it applies. We do not knowingly collect personal information from them and will delete it if we learn that we have.</p>
+<h2 id="s12">12. Third-Party Services</h2>
+<p>Discord, Roblox and Cloudflare handle information under their own policies, which we do not control. Please review them.</p>
+<h2 id="s13">13. Changes to This Policy</h2>
+<p>We may update this Policy from time to time. The updated version takes effect when posted, and the "Last updated" date shows the current version.</p>
+<h2 id="s14">14. Contact</h2>
+<p>Privacy questions and requests may be submitted through the contact method published on the RoVerify website.</p>
+</main>
+<footer class="site-foot"><a href="/terms">Terms of Use</a><a href="/privacy">Privacy Policy</a><a href="/">Dashboard</a><span>Not affiliated with Roblox or Discord.</span></footer>
+</body>
+</html>

@@ -63,8 +63,10 @@ function shell(content, guild, active) {
   } else {
     nav.appendChild(link("#/", "Servers", "grid", "servers")); nav.appendChild(link("#/connections", "Accounts", "link", "connections"));
   }
-  app.replaceChildren(top, h("div", { class: "shell" }, nav, h("main", {}, content)));
+  app.replaceChildren(top, h("div", { class: "shell" }, nav, h("main", {}, content, siteFooter())));
 }
+const ext = (label, href) => h("a", { href, target: "_blank", rel: "noopener" }, label);
+const siteFooter = () => h("footer", { class: "site-foot" }, ext("Terms of Use", "/terms"), ext("Privacy Policy", "/privacy"), h("span", {}, "Not affiliated with Roblox or Discord."));
 const pageHead = (title, ...extra) => h("div", { class: "page-h" }, h("h1", {}, title), h("span", { class: "spacer" }), ...extra);
 
 // ---- Views ------------------------------------------------------------------------
@@ -76,7 +78,9 @@ function loginView() {
     h("p", { class: "muted" }, "Manage Roblox binds for your Discord community, and choose which Roblox account you use in each server."),
     err ? h("p", { class: "alert bad" }, msgs[err] || "Login failed.") : null,
     h("a", { class: "btn p", href: "/auth/login" }, "Log in with Discord"),
-    h("p", { class: "muted small" }, "RoVerify never asks for your Roblox password or cookie.")));
+    h("p", { class: "muted small" }, "RoVerify never asks for your Roblox password or cookie."),
+    h("p", { class: "muted small" }, "By logging in you agree to the ", ext("Terms of Use", "/terms"), " and acknowledge the ", ext("Privacy Policy", "/privacy"), "."),
+    siteFooter()));
 }
 
 async function loadGuilds(force) {
@@ -269,7 +273,7 @@ async function connectionsView(gid) {
   if (usable.length > 1 || (usable.length && !gg)) root.querySelector(".page-h").append(h("select", { style: null, "aria-label": "Server", onchange: e => { location.hash = `#/connections/${e.target.value}`; } },
     usable.map(x => h("option", { value: x.id, selected: gg && x.id === gg.id }, x.name))));
   if (gg) root.append(h("p", { class: "muted" }, "Active account in ", h("strong", {}, gg.name), ": ", d.activeId ? h("strong", {}, "@" + (d.accounts.find(a => a.id === d.activeId)?.username || "?")) : "none selected", ". Each server remembers its own choice."),
-    ...(d.ambiguous ? [h("div", { class: "alert" }, "You have several accounts. Choose which one RoVerify should use in this server.")] : []));
+    d.ambiguous ? h("div", { class: "alert" }, "You have several accounts. Choose which one RoVerify should use in this server.") : null);
   else root.append(h("p", { class: "muted" }, "Link your accounts here. Open a server to choose which one it uses."));
 
   const cards = d.accounts.map(a => {
@@ -294,6 +298,7 @@ async function connectionsView(gid) {
     add.append(h("div", { class: "row" }, h("div", { class: "field", style: null }, u), h("button", { class: "btn p", onclick: e => run(e.target, async () => { await api("POST", "/api/connections/verify/start", { username: u.value.trim() }); reload(); }) }, "Start verification")),
       h("p", { class: "muted small" }, "Existing links are kept. You can link up to 10 accounts; each Roblox account can belong to only one Discord user."));
   }
+  add.append(h("p", { class: "muted small" }, "By adding an account you agree to the ", ext("Terms of Use", "/terms"), " and acknowledge the ", ext("Privacy Policy", "/privacy"), "."));
   root.append(h("p", {}), add);
 }
 
