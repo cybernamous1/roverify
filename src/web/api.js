@@ -42,7 +42,7 @@ const snowflakeParam = (value, label) => { if (!isSnowflake(value)) throw new Ht
 const likeEscape = text => text.replace(/[\\%_]/g, c => `\\${c}`);
 
 function resultJson(r) {
-  return { account: r.account, report: r.report, added: r.added, removed: r.removed, problems: r.problems, status: r.status, dryRun: r.dryRun };
+  return { account: r.account, report: r.report, added: r.added, removed: r.removed, problems: r.problems, nickname: r.nickname, bypassed: r.bypassed, status: r.status, dryRun: r.dryRun };
 }
 
 export async function handleApi(request, env, ctx, url) {
