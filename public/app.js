@@ -269,7 +269,7 @@ async function connectionsView(gid) {
   if (usable.length > 1 || (usable.length && !gg)) root.querySelector(".page-h").append(h("select", { style: null, "aria-label": "Server", onchange: e => { location.hash = `#/connections/${e.target.value}`; } },
     usable.map(x => h("option", { value: x.id, selected: gg && x.id === gg.id }, x.name))));
   if (gg) root.append(h("p", { class: "muted" }, "Active account in ", h("strong", {}, gg.name), ": ", d.activeId ? h("strong", {}, "@" + (d.accounts.find(a => a.id === d.activeId)?.username || "?")) : "none selected", ". Each server remembers its own choice."),
-    d.ambiguous ? h("div", { class: "alert" }, "You have several accounts. Choose which one RoVerify should use in this server.") : null);
+    ...(d.ambiguous ? [h("div", { class: "alert" }, "You have several accounts. Choose which one RoVerify should use in this server.")] : []));
   else root.append(h("p", { class: "muted" }, "Link your accounts here. Open a server to choose which one it uses."));
 
   const cards = d.accounts.map(a => {
