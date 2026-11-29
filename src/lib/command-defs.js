@@ -1,6 +1,6 @@
 // Single source of truth for slash commands (used by the protected /admin/register-commands route).
 const str = (name, description, extra = {}) => ({ type: 3, name, description, required: true, ...extra });
-const username = str("username", "Roblox username", { min_length: 3, max_length: 20 });
+const username = str("username", "Roblox username", { min_length: 3, max_length: 32 });
 const id = (name, description) => str(name, description, { min_length: 1, max_length: 15 });
 const GUILD_ONLY = [0];
 
@@ -11,7 +11,7 @@ export const COMMANDS = [
     { type: 1, name: "confirm", description: "Confirm the code in your Roblox profile" }
   ]},
   { name: "unlink", description: "Unlink a Roblox account", options: [
-    { type: 3, name: "username", description: "Which account (only needed if you linked several)", required: false, min_length: 3, max_length: 20 }
+    { type: 3, name: "username", description: "Which account (only needed if you linked several)", required: false, min_length: 3, max_length: 32 }
   ]},
   { name: "group", description: "Configure Roblox group synchronization", default_member_permissions: "32", contexts: GUILD_ONLY, options: [
     { type: 1, name: "add", description: "Add a Roblox group", options: [id("group_id", "Roblox group ID")] },
