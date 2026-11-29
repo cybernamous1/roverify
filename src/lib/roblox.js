@@ -6,6 +6,7 @@ const GROUPS = "https://groups.roblox.com";
 const INVENTORY = "https://inventory.roblox.com";
 const TIMEOUT_MS = 10000;
 const USER_AGENT = "RoVerify/1.0 (Discord Roblox utility bot)";
+const RECORD_NOT_FOUND = "Roblox record was not found.";
 const UNEXPECTED = "Roblox returned an unexpected response. Please try again later.";
 
 // ---- Input validation -------------------------------------------------------
@@ -16,10 +17,15 @@ export function parseRobloxId(value, label = "ID") {
   return Number(text);
 }
 
+// Roblox-generated placeholder usernames (assigned when a username is reset): roblox_user_<USERID>.
+// They are 21+ characters, so they exceed the 20-character limit that applies to chosen usernames; input is
+// therefore accepted up to 32 characters and Roblox decides whether the name exists.
+const GENERATED_USERNAME = /^roblox_user_([1-9]\d{0,14})$/i;
+
 export function parseUsername(value) {
   const name = String(value ?? "").trim();
-  if (!/^[A-Za-z0-9_]{3,20}$/.test(name)) {
-    throw new UserError("That does not look like a valid Roblox username (3–20 letters, numbers or underscores).");
+  if (!/^[A-Za-z0-9_]{3,32}$/.test(name)) {
+    throw new UserError("That does not look like a valid Roblox username (3–32 letters, numbers or underscores).");
   }
   return name;
 }
@@ -48,7 +54,7 @@ async function request(url, init = {}) {
 }
 
 function expectJson({ status, ok, data }) {
-  if (status === 404) throw new UserError("Roblox record was not found.");
+  if (status === 404) throw new UserError(RECORD_NOT_FOUND);
   if (!ok) throw new UserError(`Roblox is unavailable right now (HTTP ${status}). Please try again later.`);
   if (data === null || typeof data !== "object") throw new UserError(UNEXPECTED);
   return data;
@@ -63,6 +69,16 @@ export const lookupUsername = username => {
   return memo(`rb:name:${name.toLowerCase()}`, 300_000, () => fetchUsername(name));
 };
 async function fetchUsername(name) {
+  // A generated name contains the account's User ID, so resolve it by ID (the authoritative identifier) and
+  // confirm that the account still carries exactly this username.
+  const generated = GENERATED_USERNAME.exec(name);
+  if (generated) {
+    const user = await getUser(Number(generated[1])).catch(error => {
+      if (error?.message === RECORD_NOT_FOUND) return null;
+      throw error;
+    });
+    if (user && user.name.toLowerCase() === name.toLowerCase()) return { id: user.id, name: user.name, displayName: user.displayName };
+  }
   const data = expectJson(await request(`${USERS}/v1/usernames/users`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -83,8 +99,7 @@ export async function getUser(userId) {
     name: data.name,
     displayName: typeof data.displayName === "string" ? data.displayName : data.name,
     description: typeof data.description === "string" ? data.description : "",
-    isBanned: data.isBanned === true,
-    created: typeof data.created === "string" ? data.created : null
+    isBanned: data.isBanned === true
   };
 }
 
@@ -154,14 +169,3 @@ export function getHeadshots(ids) {
     } catch { return {}; }
   });
 }
-
-// Friends/followers for the /account card. Best effort: null when Roblox doesn't answer.
-export const getSocialCounts = userId => memo(`rb:social:${userId}`, 300_000, async () => {
-  const id = parseRobloxId(userId, "User ID");
-  const count = async kind => {
-    try { const { ok, data } = await request(`https://friends.roblox.com/v1/users/${id}/${kind}/count`); return ok && Number.isInteger(data?.count) ? data.count : null; }
-    catch { return null; }
-  };
-  const [friends, followers] = await Promise.all([count("friends"), count("followers")]);
-  return { friends, followers };
-});
