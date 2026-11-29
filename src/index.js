@@ -38,7 +38,7 @@ export default {
     if (interaction.type === 1) return Response.json({ type: 1 }); // PING
 
     try {
-      return Response.json(handleInteraction(interaction, env, ctx));
+      return Response.json(await handleInteraction(interaction, env, ctx, (env.PUBLIC_URL || url.origin).replace(/\/+$/, "")));
     } catch (error) {
       console.error("[interaction]", error);
       return Response.json({ type: 4, data: { content: "RoVerify encountered an error. Please try again later.", flags: 64 } });
