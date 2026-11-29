@@ -305,7 +305,7 @@ async function connectionsView(gid) {
       h("div", { class: "row" }, h("button", { class: "btn p", onclick: e => run(e.target, async () => { const r = await api("POST", "/api/connections/verify/confirm", {}); toast(`Linked @${r.account.name}.`); reload(); }) }, "I added it, verify"),
         h("button", { class: "btn", onclick: () => { try { navigator.clipboard.writeText(d.pending.code); toast("Code copied."); } catch { toast("Copy it manually.", true); } } }, "Copy code")), h("p", { class: "muted small" }, "Verification only reads your public profile description. RoVerify never asks for your password or cookie."));
   } else {
-    const u = h("input", { type: "text", placeholder: "Roblox username", maxlength: "20", autocomplete: "off" });
+    const u = h("input", { type: "text", placeholder: "Roblox username", maxlength: "32", autocomplete: "off" });
     add.append(h("div", { class: "row" }, h("div", { class: "field", style: null }, u), h("button", { class: "btn p", onclick: e => run(e.target, async () => { await api("POST", "/api/connections/verify/start", { username: u.value.trim() }); reload(); }) }, "Start verification")),
       h("p", { class: "muted small" }, "Existing links are kept. You can link up to 10 accounts; each Roblox account can belong to only one Discord user."));
   }
