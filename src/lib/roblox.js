@@ -110,15 +110,15 @@ async function fetchGroup(groupId) {
   return { id: data.id, name: data.name };
 }
 
-// Roles of a group. `id` is the role ID used for matching; `rank` (0-255) and
-// `name` are informational only.
+// Roles of a group. `id` is the role ID used for matching; `rank` (0-255), `name` and
+// `memberCount` are informational only.
 export const getGroupRoles = groupId => memo(`rb:roles:${parseRobloxId(groupId, "Group ID")}`, 600_000, () => fetchGroupRoles(groupId));
 async function fetchGroupRoles(groupId) {
   const data = expectJson(await request(`${GROUPS}/v1/groups/${parseRobloxId(groupId, "Group ID")}/roles`));
   if (!Array.isArray(data.roles)) throw new UserError(UNEXPECTED);
   return data.roles
     .filter(role => isId(role?.id) && typeof role.name === "string")
-    .map(role => ({ id: role.id, name: role.name, rank: Number(role.rank) }));
+    .map(role => ({ id: role.id, name: role.name, rank: Number(role.rank), memberCount: Number(role.memberCount) || 0 }));
 }
 
 // Every group the user belongs to, with their role in each. One request covers

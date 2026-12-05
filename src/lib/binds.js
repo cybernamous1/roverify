@@ -187,6 +187,51 @@ export async function createBind(env, guildId, b) {
   return meta.last_row_id;
 }
 
+// Bulk Rankbind upsert for /group import: ONE atomic D1 batch. `entries` ({ robloxRoleId, roleName, roleRank, discordRoleId })
+// arrive highest rank first, so new binds get ascending priority (that is what "highest" priority mode relies on).
+// An existing Rankbind is never replaced: the Discord role is added to it (like /group bind does) and its names are refreshed.
+// Returns the entries with a `status`: created | updated | unchanged | full (already 10 roles) | limit (server bind cap).
+export async function bulkUpsertRankBinds(env, guildId, group, entries) {
+  const current = await listBinds(env, guildId);
+  const existing = new Map(current.filter(b => b.type === "rank" && b.groupId === group.id).map(b => [b.robloxRoleId, b]));
+  let room = MAX_BINDS - current.length;
+  const ts = now();
+  const statements = [env.DB.prepare(`INSERT INTO guild_groups (guild_id, group_id, group_name) VALUES (?, ?, ?)
+    ON CONFLICT(guild_id, group_id) DO UPDATE SET group_name = excluded.group_name WHERE guild_groups.group_name <> excluded.group_name`)
+    .bind(guildId, group.id, group.name)];
+  const out = [];
+  for (const entry of entries) {
+    const bind = existing.get(entry.robloxRoleId);
+    if (bind) {
+      const ids = bind.discordRoleIds.includes(entry.discordRoleId) ? bind.discordRoleIds : [...bind.discordRoleIds, entry.discordRoleId];
+      if (ids.length > MAX_ROLES_PER_BIND) { out.push({ ...entry, status: "full" }); continue; }
+      const same = ids.length === bind.discordRoleIds.length && bind.groupName === group.name && bind.roleName === entry.roleName && bind.roleRank === entry.roleRank;
+      if (same) { out.push({ ...entry, status: "unchanged" }); continue; } // unchanged rows are not rewritten
+      statements.push(env.DB.prepare(`UPDATE binds SET group_name = ?, role_name = ?, role_rank = ?, discord_role_ids = ?, updated_at = ?
+        WHERE id = ? AND guild_id = ? AND type = 'rank'`).bind(group.name, entry.roleName, entry.roleRank, JSON.stringify(ids), ts, bind.id, guildId));
+      out.push({ ...entry, status: "updated" });
+    } else if (room <= 0) {
+      out.push({ ...entry, status: "limit" });
+    } else {
+      room--;
+      // Same atomic cap as createBind: HAVING filters the single aggregate row once the server is at MAX_BINDS.
+      statements.push(env.DB.prepare(`INSERT INTO binds (guild_id, type, priority, group_id, group_name, roblox_role_id, role_name, role_rank,
+          name, match_mode, conditions, discord_role_ids, created_at, updated_at)
+        SELECT ?, 'rank', COALESCE(MAX(priority), 0) + 1, ?, ?, ?, ?, ?, NULL, 'all', NULL, ?, ?, ? FROM binds WHERE guild_id = ? HAVING COUNT(*) < ?`)
+        .bind(guildId, group.id, group.name, entry.robloxRoleId, entry.roleName, entry.roleRank, JSON.stringify([entry.discordRoleId]), ts, ts, guildId, MAX_BINDS));
+      out.push({ ...entry, status: "created", at: statements.length - 1 });
+    }
+  }
+  let results;
+  try { results = await batch(env.DB, statements); }
+  catch (error) {
+    if (error instanceof DbError && error.unique) throw new UserError("Binds changed while I was importing. Nothing was saved; please run the command again.");
+    throw error;
+  }
+  invalidateConfig(guildId);
+  return out.map(({ at, ...entry }) => (at !== undefined && !results[at].meta.changes ? { ...entry, status: "limit" } : entry));
+}
+
 export async function updateBind(env, guildId, id, b) {
   const ts = now();
   const statements = [];

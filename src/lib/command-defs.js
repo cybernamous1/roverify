@@ -20,6 +20,11 @@ export const COMMANDS = [
       id("group_id", "Roblox group ID"),
       { type: 8, name: "discord_role", description: "Discord role to assign", required: true }
     ]},
+    { type: 1, name: "import", description: "Create Discord roles for every rank of a Roblox group and bind them", options: [
+      id("group_id", "Roblox group ID"),
+      { type: 5, name: "include_guest", description: "Also import the Guest rank (rank 0). Default: no", required: false },
+      { type: 5, name: "sync_existing", description: "Also sync members who already synced here. Default: no", required: false }
+    ]},
     { type: 1, name: "unbind", description: "Remove a group bind", options: [
       id("group_id", "Roblox group ID"),
       { type: 8, name: "discord_role", description: "Discord role to stop assigning", required: true }

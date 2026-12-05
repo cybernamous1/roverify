@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS binds (
   match_mode TEXT NOT NULL DEFAULT 'all' CHECK (match_mode IN ('all','any')),
   conditions TEXT,
   discord_role_ids TEXT NOT NULL,
+  nickname TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -59,6 +60,7 @@ CREATE TABLE IF NOT EXISTS guild_settings (
   guild_id TEXT PRIMARY KEY,
   bind_mode TEXT NOT NULL DEFAULT 'all' CHECK (bind_mode IN ('all','highest')),
   verified_role_id TEXT,
+  bypass_role_id TEXT,
   sync_cooldown INTEGER NOT NULL DEFAULT 60,
   updated_at INTEGER NOT NULL DEFAULT 0
 );

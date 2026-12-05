@@ -7,6 +7,7 @@ import { UserError, userMessage, code, isSnowflake } from "./util.js";
 import { syncMember } from "./sync.js";
 import { makeEmbed, errorEmbed } from "./embeds.js";
 import { groupListPayload, loadGroups, overviewPayload, detailPayload } from "./group-ui.js";
+import { importGroupRanks, importEmbed } from "./group-import.js";
 
 const EPHEMERAL = 64;
 const WORK_DEADLINE_MS = 25000; // Workers cancel waitUntil work ~30s after the response
@@ -77,6 +78,13 @@ const handlers = {
         ON CONFLICT(guild_id, group_id) DO UPDATE SET group_name=excluded.group_name`, guildId, group.id, group.name);
       return makeEmbed(base, { title: "➕ Group added", color: "success", description: `**${group.name}** is now configured for this server.`,
         fields: [{ name: "Group ID", value: code(group.id), inline: true }], footer: "RoVerify only reads group membership. It never changes Roblox ranks." });
+    }
+    if (sub?.name === "import") {
+      // Roles are created one by one, so this can take a while; the reply is already deferred and edited when it finishes.
+      const result = await importGroupRanks(env, guildId, groupId, {
+        includeGuest: opt(sub.options, "include_guest") === true, syncExisting: opt(sub.options, "sync_existing") === true
+      }, { onProgress: progress => editOriginalResponse(interaction, env, importEmbed(base, progress)) });
+      return importEmbed(base, result);
     }
     const discordRoleId = String(opt(sub?.options, "discord_role"));
     if (!isSnowflake(discordRoleId)) throw new UserError("Invalid Discord role.");

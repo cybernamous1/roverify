@@ -6,7 +6,8 @@ import { COMMANDS } from "../src/lib/command-defs.js";
 import { planSync } from "../src/lib/sync.js";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { createBind, updateBind, reorderBinds, listBinds, parseBindInput, bindMatches } from "../src/lib/binds.js";
+import { createBind, updateBind, reorderBinds, listBinds, parseBindInput, bindMatches, bulkUpsertRankBinds } from "../src/lib/binds.js";
+import { importGroupRanks, importEmbed, planImport, matchExisting, discordRoleName } from "../src/lib/group-import.js";
 import { setActiveAccount, listAccounts, removeAccount } from "../src/lib/accounts.js";
 import { parseRobloxId } from "../src/lib/roblox.js";
 
@@ -140,4 +141,180 @@ test("sync planning: managed roles only, role ID not rank, priority mode, verifi
   assert.deepEqual([...p.wanted], ["R1"]);
   p = planSync(all, new Map());
   assert.deepEqual([...p.wanted], ["V"]); // non-member loses bind roles
+});
+
+// ---- /group import ------------------------------------------------------------------------------------------------
+
+test("command definitions: /group import takes a group ID plus two optional booleans", () => {
+  const group = COMMANDS.find(c => c.name === "group");
+  const sub = group.options.find(o => o.name === "import");
+  assert.deepEqual(sub.options.map(o => [o.name, o.type, !!o.required]), [["group_id", 3, true], ["include_guest", 5, false], ["sync_existing", 5, false]]);
+  assert.equal(group.default_member_permissions, "32"); // still Manage Server only
+});
+
+test("import planning: highest rank first, Guest skipped unless asked, names fit Discord, existing roles matched by exact name", () => {
+  const roles = [{ id: 1, name: "Guest", rank: 0 }, { id: 2, name: "Member", rank: 1 }, { id: 4, name: "Owner", rank: 255, memberCount: 1 }, { id: 3, name: "  Officer ", rank: 50 }, { id: 9, name: "", rank: 7 }];
+  assert.deepEqual(planImport(roles).map(e => e.discordName), ["Owner", "Officer", "Rank 7", "Member"]);
+  assert.deepEqual(planImport(roles, { includeGuest: true }).map(e => e.roleRank), [255, 50, 7, 1, 0]);
+  assert.equal(discordRoleName({ name: "x".repeat(150), rank: 1 }).length, 100);
+  const rc = { canManageRoles: true, botTop: 10, byId: new Map([["g", { id: "g", name: "Owner", position: 0 }], ["a", { id: "a", name: "Owner", position: 3 }],
+    ["b", { id: "b", name: "Officer", position: 2, managed: true }], ["c", { id: "c", name: "officer", position: 1 }]]) };
+  const plan = matchExisting(planImport(roles), rc, "g");
+  assert.equal(plan[0].role.id, "a"); // @everyone never matches, even by name
+  assert.equal(plan[1].role, null); // managed roles and different casing do not count as a match
+});
+
+test("bulk rank upsert: one batch, rank order = priority, safe re-run, non-destructive, bind cap, server isolation", async () => {
+  const env = { DB: fakeD1() };
+  const db = env.DB.raw;
+  const group = { id: 77, name: "G" };
+  const entries = [255, 100, 50].map((rank, i) => ({ robloxRoleId: 10 + i, roleName: `R${rank}`, roleRank: rank, discordRoleId: `11111111111111111${i}` }));
+  let out = await bulkUpsertRankBinds(env, "g1", group, entries);
+  assert.deepEqual(out.map(e => e.status), ["created", "created", "created"]);
+  const list = await listBinds(env, "g1");
+  assert.deepEqual(list.map(b => [b.roleRank, b.priority, b.type]), [[255, 1, "rank"], [100, 2, "rank"], [50, 3, "rank"]]);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM guild_groups WHERE guild_id = 'g1' AND group_id = 77").get().n, 1); // group is configured too
+  assert.equal((await listBinds(env, "other")).length, 0);
+
+  db.exec("UPDATE binds SET updated_at = 0");
+  out = await bulkUpsertRankBinds(env, "g1", group, entries);
+  assert.deepEqual(out.map(e => e.status), ["unchanged", "unchanged", "unchanged"]);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM binds WHERE updated_at <> 0").get().n, 0); // nothing rewritten, nothing duplicated
+
+  db.exec(`UPDATE binds SET discord_role_ids = '["222222222222222222"]' WHERE roblox_role_id = 10`); // an admin's own mapping
+  out = await bulkUpsertRankBinds(env, "g1", group, entries);
+  assert.equal(out[0].status, "updated");
+  assert.deepEqual((await listBinds(env, "g1"))[0].discordRoleIds, ["222222222222222222", "111111111111111110"]); // added, not replaced
+
+  for (let i = 0; i < 98; i++) db.prepare("INSERT INTO binds (guild_id, type, priority, name, discord_role_ids, created_at, updated_at) VALUES ('g2', 'custom', ?, ?, '[]', 1, 1)").run(i + 1, `c${i}`);
+  out = await bulkUpsertRankBinds(env, "g2", group, entries);
+  assert.deepEqual(out.map(e => e.status), ["created", "created", "limit"]); // 98 + 2 = the cap of 100
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM binds WHERE guild_id = 'g2'").get().n, 100);
+});
+
+// Fake Roblox + Discord. New Discord roles land at position 1 and push the others up, like the real server.
+function fakeApis({ guildId, groupId, roblox, roles, botPerms = "268435456", create429 = 0, maxRoles = 250 }) {
+  const appId = "900000000000000009", botRole = "800000000000000001";
+  const state = { calls: [], created: [], patches: [], roles: [{ id: guildId, name: "@everyone", position: 0 },
+    { id: botRole, name: "RoVerify", position: 50, permissions: botPerms, managed: true, tags: { bot_id: appId } }, ...roles].map(r => ({ managed: false, permissions: "0", ...r })), n: 0, create429 };
+  const reply = (body, status = 200) => Response.json(body, { status });
+  state.fetch = async (url, init = {}) => {
+    const u = new URL(url), method = init.method || "GET", path = u.pathname.replace("/api/v10", "");
+    state.calls.push(`${method} ${u.host}${path}`);
+    if (u.host === "groups.roblox.com") {
+      if (path === `/v1/groups/${groupId}`) return reply({ id: groupId, name: "Test Group" });
+      if (path === `/v1/groups/${groupId}/roles`) return reply({ groupId, roles: roblox });
+    }
+    if (u.host === "discord.com") {
+      if (path === `/guilds/${guildId}/roles` && method === "GET") return reply(state.roles);
+      if (path === `/guilds/${guildId}/members/${appId}`) return reply({ user: { id: appId }, roles: [botRole] });
+      if (path === `/guilds/${guildId}`) return reply({ id: guildId, owner_id: "700000000000000001" });
+      if (path === `/guilds/${guildId}/roles` && method === "POST") {
+        if (state.create429 > 0) { state.create429--; return reply({ message: "rate limited", retry_after: 0.01 }, 429); }
+        if (state.roles.length >= maxRoles) return reply({ code: 30005, message: "Maximum number of server roles reached" }, 400);
+        const body = JSON.parse(init.body);
+        assert.equal(body.permissions, "0"); // imported roles never carry permissions
+        state.roles.forEach(r => { if (r.position >= 1) r.position++; });
+        const role = { id: `30000000000000${String(++state.n).padStart(4, "0")}`, name: body.name, position: 1, permissions: "0", managed: false };
+        state.roles.push(role); state.created.push(body.name);
+        return reply(role);
+      }
+      if (path === `/guilds/${guildId}/roles` && method === "PATCH") {
+        const moves = JSON.parse(init.body); state.patches.push(moves);
+        for (const m of moves) state.roles.find(r => r.id === m.id).position = m.position;
+        return reply(state.roles);
+      }
+    }
+    return reply({ message: "unexpected " + method + " " + url }, 500);
+  };
+  state.order = () => state.roles.filter(r => !["@everyone", "RoVerify"].includes(r.name)).sort((a, b) => b.position - a.position).map(r => r.name);
+  return state;
+}
+const GROUP_ROLES = [{ id: 1, name: "Guest", rank: 0, memberCount: 0 }, { id: 2, name: "Member", rank: 1, memberCount: 50 },
+  { id: 3, name: "Officer", rank: 50, memberCount: 6 }, { id: 4, name: "Admin", rank: 200, memberCount: 2 }, { id: 5, name: "Owner", rank: 255, memberCount: 1 }];
+const withApis = async (api, fn) => { const real = globalThis.fetch; globalThis.fetch = api.fetch; try { return await fn(); } finally { globalThis.fetch = real; } };
+const discordEnv = () => ({ DB: fakeD1(), DISCORD_BOT_TOKEN: "bot", DISCORD_APPLICATION_ID: "900000000000000009" });
+
+test("import: creates missing roles highest rank first, binds all in rank order, re-run is a no-op", async () => {
+  const env = discordEnv(), guildId = "100000000000000001";
+  const api = fakeApis({ guildId, groupId: 4001, roblox: GROUP_ROLES, roles: [] });
+  const result = await withApis(api, () => importGroupRanks(env, guildId, 4001));
+  assert.deepEqual(api.created, ["Owner", "Admin", "Officer", "Member"]); // Guest skipped, highest first
+  assert.deepEqual(api.order(), ["Owner", "Admin", "Officer", "Member"]); // Discord hierarchy follows the group's
+  assert.equal(api.patches.length, 0); // already in order, nothing to move
+  assert.deepEqual([result.counts.created, result.counts.matched, result.counts.binds.created], [4, 0, 4]);
+  const binds = await listBinds(env, guildId);
+  assert.deepEqual(binds.map(b => [b.roleName, b.roleRank, b.priority]), [["Owner", 255, 1], ["Admin", 200, 2], ["Officer", 50, 3], ["Member", 1, 4]]);
+  assert.equal(binds.every(b => b.type === "rank" && b.groupName === "Test Group" && b.discordRoleIds.length === 1), true);
+
+  const again = fakeApis({ guildId, groupId: 4001, roblox: GROUP_ROLES, roles: api.roles.filter(r => !["@everyone", "RoVerify"].includes(r.name)) });
+  const second = await withApis(again, () => importGroupRanks(env, guildId, 4001));
+  assert.equal(again.calls.some(c => c.startsWith("POST")), false); // nothing created twice
+  assert.deepEqual([second.counts.created, second.counts.matched, second.counts.binds.unchanged], [0, 4, 4]);
+  assert.equal((await listBinds(env, guildId)).length, 4);
+  const embed = importEmbed("https://x.test", second).embeds[0];
+  assert.match(embed.fields.find(f => f.name.startsWith("Bound")).value, /Owner.*rank 255.*1 member\b/);
+});
+
+test("import: include_guest adds rank 0; roles that already exist are matched and put in rank order without touching other roles", async () => {
+  const env = discordEnv(), guildId = "100000000000000002";
+  const api = fakeApis({ guildId, groupId: 4002, roblox: GROUP_ROLES, roles: [
+    { id: "200000000000000001", name: "Officer", position: 1 }, { id: "200000000000000002", name: "Mod", position: 2 }, { id: "200000000000000003", name: "Member", position: 3 }] });
+  const result = await withApis(api, () => importGroupRanks(env, guildId, 4002, { includeGuest: true }));
+  assert.deepEqual(api.created, ["Owner", "Admin", "Guest"]);
+  assert.equal(result.counts.matched, 2);
+  const names = api.order().filter(n => n !== "Mod");
+  assert.deepEqual(names, ["Owner", "Admin", "Officer", "Member", "Guest"]);
+  assert.equal(api.roles.find(r => r.name === "Mod").position, 5); // unrelated role: only pushed up by the 3 new roles (2 + 3), never moved by the reorder
+  assert.equal(api.patches.length, 1);
+  assert.ok(result.warnings.some(w => /Guest/.test(w)));
+});
+
+test("import: no Manage Roles stops before anything is created; 250-role limit and rate limits are handled", async () => {
+  const env = discordEnv();
+  let guildId = "100000000000000003";
+  let api = fakeApis({ guildId, groupId: 4003, roblox: GROUP_ROLES, roles: [], botPerms: "0" });
+  await withApis(api, () => assert.rejects(() => importGroupRanks(env, guildId, 4003), /Manage Roles/));
+  assert.equal(api.calls.some(c => c.startsWith("POST")), false);
+  assert.equal((await listBinds(env, guildId)).length, 0);
+
+  guildId = "100000000000000004"; // 248 of 250 roles used: room for two
+  const filler = Array.from({ length: 246 }, (_, i) => ({ id: `4${String(i).padStart(17, "0")}`, name: `filler ${i}`, position: i + 1 }));
+  api = fakeApis({ guildId, groupId: 4004, roblox: GROUP_ROLES, roles: filler });
+  const limited = await withApis(api, () => importGroupRanks(env, guildId, 4004));
+  assert.deepEqual(api.created, ["Owner", "Admin"]);
+  assert.equal(limited.counts.unresolved, 2);
+  assert.match(limited.warnings[0], /250-role limit/);
+  assert.deepEqual((await listBinds(env, guildId)).map(b => b.roleName), ["Owner", "Admin"]); // only ranks that have a role are bound
+
+  guildId = "100000000000000005"; // one 429, then it works
+  api = fakeApis({ guildId, groupId: 4005, roblox: GROUP_ROLES, roles: [], create429: 1 });
+  const retried = await withApis(api, () => importGroupRanks(env, guildId, 4005));
+  assert.equal(retried.counts.created, 4);
+  assert.equal(api.calls.filter(c => c.startsWith("POST")).length, 5);
+
+  guildId = "100000000000000006"; // permanent 429: stops cleanly and reports it
+  api = fakeApis({ guildId, groupId: 4006, roblox: GROUP_ROLES, roles: [], create429: 99 });
+  await withApis(api, () => assert.rejects(() => importGroupRanks(env, guildId, 4006), /rate-limited/));
+});
+
+test("import: warns when my role is below an existing matched role, still saves the bind; double-run guard; sync_existing is bounded", async () => {
+  const env = discordEnv(), guildId = "100000000000000007";
+  const api = fakeApis({ guildId, groupId: 4007, roblox: GROUP_ROLES, roles: [{ id: "200000000000000009", name: "Owner", position: 99 }] });
+  for (const id of [1, 2, 3]) env.DB.raw.prepare("INSERT INTO guild_members VALUES (?, ?, 1, 'x', 'x', 1, 'ok')").run(guildId, `50000000000000000${id}`);
+  const seen = [];
+  const [result, concurrent] = await withApis(api, async () => {
+    const first = importGroupRanks(env, guildId, 4007, { syncExisting: true }, { onProgress: r => seen.push(r.syncing) });
+    const second = importGroupRanks(env, guildId, 4007).catch(e => e.message);
+    return [await first, await second];
+  });
+  assert.match(concurrent, /already running/);
+  assert.ok(result.warnings.some(w => /My role is not above 1 imported role/.test(w)));
+  assert.equal(api.patches.length, 0); // won't reorder roles it can't move
+  assert.equal((await listBinds(env, guildId)).some(b => b.roleName === "Owner"), true);
+  assert.deepEqual(seen, [true]); // import result shown before the sync ran
+  assert.equal(result.sync.total, 3);
+  assert.equal(result.sync.attempted + result.sync.remaining, 3);
+  assert.equal(result.sync.failed, result.sync.attempted); // none of them has a linked account in this fake DB
+  assert.match(importEmbed("https://x.test", result).embeds[0].fields.find(f => f.name === "Member sync").value, /Synced \*\*3\*\* of \*\*3\*\*/);
 });

@@ -28,6 +28,8 @@ export async function discordApi(env, path, init = {}) {
       : status === 404 ? "Discord could not find that member or role."
       : `Discord returned an error (HTTP ${status}).`);
     error.status = status;
+    error.discordCode = data?.code ?? null; // e.g. 30005 = maximum number of roles reached
+    error.retryAfter = Number(data?.retry_after) || 0; // seconds, set on HTTP 429
     throw error;
   }
   return data;
@@ -68,7 +70,7 @@ async function fetchRoleContext(env, guildId) {
   const mine = [guildId, ...me.roles].map(id => byId.get(id)).filter(Boolean);
   const permissions = mine.reduce((acc, role) => acc | BigInt(role.permissions || "0"), 0n);
   return {
-    byId, ownerId: guild.owner_id,
+    byId, ownerId: guild.owner_id, botRoleIds: new Set(me.roles),
     botTop: Math.max(0, ...mine.map(role => role.position)),
     canManageRoles: (permissions & (MANAGE_ROLES | ADMINISTRATOR)) !== 0n,
     canManageNicknames: (permissions & (MANAGE_NICKNAMES | ADMINISTRATOR)) !== 0n
