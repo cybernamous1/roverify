@@ -6,7 +6,7 @@ import { COMMANDS } from "../src/lib/command-defs.js";
 import { planSync } from "../src/lib/sync.js";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { createBind, updateBind, reorderBinds, listBinds, parseBindInput, bindMatches, bulkUpsertRankBinds } from "../src/lib/binds.js";
+import { createBind, updateBind, deleteBind, reorderBinds, listBinds, parseBindInput, bindMatches, bulkUpsertRankBinds } from "../src/lib/binds.js";
 import { importGroupRanks, importEmbed, planImport, matchExisting, discordRoleName } from "../src/lib/group-import.js";
 import { setActiveAccount, listAccounts, removeAccount } from "../src/lib/accounts.js";
 import { parseRobloxId } from "../src/lib/roblox.js";
@@ -317,4 +317,114 @@ test("import: warns when my role is below an existing matched role, still saves 
   assert.equal(result.sync.attempted + result.sync.remaining, 3);
   assert.equal(result.sync.failed, result.sync.attempted); // none of them has a linked account in this fake DB
   assert.match(importEmbed("https://x.test", result).embeds[0].fields.find(f => f.name === "Member sync").value, /Synced \*\*3\*\* of \*\*3\*\*/);
+});
+
+test("dashboard groups API: registered groups are per-server, role refresh bypasses the Roblox cache, manager-only", async () => {
+  const { handleApi } = await import("../src/web/api.js");
+  const USER = "300000000000000001", APP = "300000000000000099";
+  const A = "300000000000000010", B = "300000000000000011", M = "300000000000000012", OUT = "300000000000000013";
+  const env = { DB: fakeD1(), DISCORD_APPLICATION_ID: APP, DISCORD_BOT_TOKEN: "bot" };
+  const guilds = [A, B, M].map(id => ({ id, name: id, icon: null, perms: "0", owner: false }));
+  const tokenHash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("tok")))].map(b => b.toString(16).padStart(2, "0")).join("");
+  env.DB.raw.prepare("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?)").run(tokenHash, USER, "u", null, "csrf", JSON.stringify(guilds), 1, 4102444800);
+  env.DB.raw.exec(`INSERT INTO guild_groups (guild_id, group_id, group_name) VALUES ('${A}', 7770001, 'Alpha'), ('${B}', 7770002, 'Beta')`);
+
+  let roleFetches = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    url = String(url);
+    let m;
+    if ((m = url.match(/discord\.com\/api\/v10\/guilds\/(\d+)\/members\/(\d+)$/))) return Response.json(m[2] === APP ? { roles: [] } : { roles: [], user: { id: m[2] } });
+    if ((m = url.match(/discord\.com\/api\/v10\/guilds\/(\d+)\/roles$/))) return Response.json([{ id: m[1], name: "@everyone", permissions: "0", position: 0 }]);
+    if ((m = url.match(/discord\.com\/api\/v10\/guilds\/(\d+)$/))) return Response.json({ owner_id: m[1] === M ? "300000000000000777" : USER });
+    if ((m = url.match(/groups\.roblox\.com\/v1\/groups\/(\d+)\/roles$/))) { roleFetches++; return Response.json({ roles: [{ id: 5001, name: roleFetches === 1 ? "Cadet" : "Cadet v2", rank: 10, memberCount: 3 }] }); }
+    if ((m = url.match(/groups\.roblox\.com\/v1\/groups\/(\d+)$/))) return Response.json({ id: Number(m[1]), name: `Group ${m[1]}` });
+    throw new Error("unexpected fetch " + url);
+  };
+  const call = async path => { const res = await handleApi(new Request("https://x.test" + path, { headers: { cookie: "__Host-rv_session=tok" } }), env, {}, new URL("https://x.test" + path)); return { status: res.status, body: await res.json() }; };
+  try {
+    // each server only sees its own registered groups
+    assert.deepEqual((await call(`/api/guilds/${A}/groups`)).body.groups, [{ id: 7770001, name: "Alpha" }]);
+    assert.deepEqual((await call(`/api/guilds/${B}/groups`)).body.groups, [{ id: 7770002, name: "Beta" }]);
+    // a server the session is not in, and a server where the user cannot manage, are refused
+    assert.equal((await call(`/api/guilds/${OUT}/groups`)).status, 403);
+    assert.equal((await call(`/api/guilds/${M}/groups`)).status, 403);
+    assert.equal((await call(`/api/guilds/${M}/groups/7770001`)).status, 403);
+
+    // role lookup: manual (unregistered) IDs still work and are flagged; registered ones are flagged configured
+    const reg = (await call(`/api/guilds/${A}/groups/7770001`)).body;
+    assert.equal(reg.configured, true); assert.equal(reg.refreshed, false);
+    assert.deepEqual(reg.roles.map(r => [r.id, r.name, r.rank]), [[5001, "Cadet", 10]]);
+    assert.equal((await call(`/api/guilds/${A}/groups/7770001`)).body.configured, true);
+    assert.equal(roleFetches, 1, "second lookup of the same group is served from cache");
+    assert.equal((await call(`/api/guilds/${A}/groups/7770002`)).body.configured, false, "Beta is not registered for server A");
+    assert.equal(roleFetches, 2, "a different group is fetched separately");
+
+    // refresh=1 drops the cache and returns live roles; the next plain lookup sees the new data
+    const fresh = (await call(`/api/guilds/${A}/groups/7770001?refresh=1`)).body;
+    assert.equal(fresh.refreshed, true); assert.equal(fresh.roles[0].name, "Cadet v2"); assert.equal(roleFetches, 3);
+    assert.equal((await call(`/api/guilds/${A}/groups/7770001`)).body.roles[0].name, "Cadet v2");
+    assert.equal(roleFetches, 3);
+
+    // read-only: lookups never touch registered groups or binds
+    assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM guild_groups").get().n, 2);
+    assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM binds").get().n, 0);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("/group remove and /group unbind roblox_role_id: safe removal, rank binds, server isolation, manager-only", async () => {
+  const { handleInteraction } = await import("../src/lib/commands.js");
+  const env = { DB: fakeD1(), DISCORD_APPLICATION_ID: "400000000000000099" };
+  const G = "400000000000000001", OTHER = "400000000000000002", ROLE = "400000000000000010", ROLE2 = "400000000000000011";
+  const sub = (name, opts = {}) => ({ type: 1, name, options: Object.entries(opts).map(([n, value]) => ({ name: n, type: 3, value })) });
+  const realFetch = globalThis.fetch;
+  let reply;
+  globalThis.fetch = async (url, init) => { reply = String(init?.body ?? ""); return Response.json({}); };
+  const cmd = async (guild, options, perms = "32") => {
+    const pending = [];
+    handleInteraction({ type: 2, guild_id: guild, token: "t", member: { permissions: perms, user: { id: "400000000000000005" } }, data: { name: "group", options: [options] } }, env, { waitUntil: p => pending.push(p) });
+    await Promise.all(pending);
+    return reply;
+  };
+  const groups = guild => env.DB.raw.prepare("SELECT COUNT(*) n FROM guild_groups WHERE guild_id = ? AND group_id = 7771").get(guild).n;
+  const base = { groupId: 7771, groupName: "Alpha", robloxRoleId: null, roleName: null, roleRank: null, name: null, matchMode: "all", conditions: null };
+  try {
+    // schema + definitions
+    const defs = COMMANDS.find(c => c.name === "group").options;
+    assert.ok(defs.some(o => o.name === "remove"));
+    assert.deepEqual(defs.find(o => o.name === "unbind").options.map(o => [o.name, !!o.required]), [["group_id", true], ["discord_role", true], ["roblox_role_id", false]]);
+
+    await createBind(env, G, { ...base, type: "rank", robloxRoleId: 200, roleName: "Officer", roleRank: 50, discordRoleIds: [ROLE, ROLE2] });
+    await createBind(env, G, { ...base, type: "group", discordRoleIds: [ROLE] });
+    await createBind(env, G, { ...base, groupId: null, type: "custom", name: "C", conditions: [{ group: 7771, kind: "member", not: false, groupName: "Alpha" }], discordRoleIds: [ROLE] });
+    env.DB.raw.exec(`INSERT OR IGNORE INTO guild_groups (guild_id, group_id, group_name) VALUES ('${OTHER}', 7771, 'Alpha')`);
+    assert.equal(groups(G), 1);
+
+    // manager-only, and refused while any bind (including a Custombind condition) still uses the group
+    assert.match(await cmd(G, sub("remove", { group_id: "7771" }), "0"), /Manage Server/);
+    assert.match(await cmd(G, sub("remove", { group_id: "7771" })), /still has 3 binds/);
+    assert.equal(groups(G), 1);
+
+    // unbind one Discord role from the rank bind: the bind survives with the other role
+    assert.match(await cmd(G, sub("unbind", { group_id: "7771", discord_role: ROLE, roblox_role_id: "200" })), /Rank bind removed/);
+    assert.deepEqual((await listBinds(env, G)).find(b => b.type === "rank").discordRoleIds, [ROLE2]);
+    // wrong role ID / role not on the bind
+    assert.match(await cmd(G, sub("unbind", { group_id: "7771", discord_role: ROLE, roblox_role_id: "200" })), /rank bind does not exist/);
+    assert.match(await cmd(G, sub("unbind", { group_id: "7771", discord_role: ROLE2, roblox_role_id: "999" })), /rank bind does not exist/);
+    // last role removed: rank bind deleted
+    await cmd(G, sub("unbind", { group_id: "7771", discord_role: ROLE2, roblox_role_id: "200" }));
+    assert.equal((await listBinds(env, G)).filter(b => b.type === "rank").length, 0);
+    // original behaviour without roblox_role_id: the Groupbind
+    assert.match(await cmd(G, sub("unbind", { group_id: "7771", discord_role: ROLE })), /Group bind removed/);
+    assert.equal((await listBinds(env, G)).filter(b => b.type === "group").length, 0);
+
+    // the Custombind still references the group, so removal is still refused
+    assert.match(await cmd(G, sub("remove", { group_id: "7771" })), /still has 1 bind\./);
+    await deleteBind(env, G, (await listBinds(env, G))[0].id);
+
+    // now it can go; another server's registration of the same group is untouched
+    assert.match(await cmd(G, sub("remove", { group_id: "7771" })), /Group removed/);
+    assert.equal(groups(G), 0); assert.equal(groups(OTHER), 1);
+    assert.match(await cmd(G, sub("remove", { group_id: "7771" })), /not configured/);
+  } finally { globalThis.fetch = realFetch; }
 });

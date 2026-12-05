@@ -154,24 +154,63 @@ function modal(title, body, footer) {
 
 function bindEditor(g, roles, existing, done) {
   const st = { type: existing?.type || "rank", groupId: existing?.groupId || "", roleId: existing?.robloxRoleId || "", groupRoles: [], name: existing?.name || "", mode: existing?.matchMode || "all",
-    conds: existing?.conditions ? existing.conditions.map(c => ({ ...c })) : [{ group: "", kind: "member", not: false }], picked: new Set(existing?.discordRoleIds || []), nickname: existing?.nickname || "" };
+    conds: existing?.conditions ? existing.conditions.map(c => ({ ...c })) : [{ group: "", kind: "member", not: false }], picked: new Set(existing?.discordRoleIds || []), nickname: existing?.nickname || "",
+    groups: [], manual: false, loading: false, error: "", loadedFor: null, fresh: false, configured: null, req: 0 };
   const body = h("div", { class: "stack" });
   const bg = modal(existing ? "Edit bind" : "New bind", body, null);
-  async function loadGroup() {
-    if (!/^\d+$/.test(String(st.groupId))) return toast("Enter a numeric group ID.", true);
-    try { const grp = await api("GET", `/api/guilds/${g.id}/groups/${st.groupId}`); st.groupRoles = grp.roles; st.groupName = grp.name; draw(); toast(`Loaded ${grp.name}`); } catch (e) { toast(e.message, true); }
+  // One loader for Rankbinds and Groupbinds, whether the group came from the registered-groups list or was typed in.
+  // `refresh` (the Load roles / Check button) bypasses the server's 10-minute Roblox cache; picking a group does not.
+  const sameAsExisting = id => !!existing && String(existing.groupId) === String(id);
+  function pickGroup(id) { // switching groups drops the old group's roles; the saved role is only kept for the bind's own group
+    st.groupId = String(id); st.groupRoles = []; st.groupName = ""; st.loadedFor = null; st.error = ""; st.configured = null; st.loading = false; st.req++;
+    st.roleId = sameAsExisting(id) && existing.robloxRoleId ? existing.robloxRoleId : "";
+  }
+  async function loadGroup(refresh) {
+    const id = String(st.groupId || "").trim();
+    if (!/^[1-9]\d{0,14}$/.test(id)) { st.error = "Enter a numeric group ID."; return draw(); }
+    if (id !== st.loadedFor) pickGroup(id);
+    const req = ++st.req;
+    st.loading = true; st.error = ""; draw();
+    try {
+      const grp = await api("GET", `/api/guilds/${g.id}/groups/${id}${refresh ? "?refresh=1" : ""}`);
+      if (req !== st.req) return; // a newer pick or load replaced this one
+      Object.assign(st, { groupRoles: grp.roles, groupName: grp.name, loadedFor: id, fresh: !!grp.refreshed, configured: grp.configured });
+      if (refresh) toast(`Loaded ${grp.name}`);
+    } catch (e) { if (req === st.req) st.error = e.message; }
+    finally { if (req === st.req) { st.loading = false; draw(); } }
   }
   function draw() {
     const parts = [];
     if (!existing) parts.push(h("div", { class: "seg" }, [["rank", "Rankbind"], ["group", "Groupbind"], ["custom", "Custombind"]].map(([k, l]) => h("button", { class: st.type === k ? "on" : "", onclick: () => { st.type = k; draw(); } }, l))));
     if (st.type !== "custom") {
-      parts.push(h("div", { class: "field" }, h("label", {}, "Roblox group ID"), h("div", { class: "row" },
-        h("input", { type: "text", inputmode: "numeric", value: st.groupId, placeholder: "e.g. 1234567", oninput: e => { st.groupId = e.target.value.trim(); }, style: null }),
-        h("button", { class: "btn", onclick: loadGroup }, st.type === "rank" ? "Load roles" : "Check"))));
+      const loaded = st.loadedFor === String(st.groupId);
+      const showManual = st.manual || !st.groups.length;
+      const rankText = r => (r.rank != null && Number.isFinite(Number(r.rank)) ? ` · Rank ${r.rank}` : "");
+      parts.push(h("div", { class: "field" }, h("label", {}, st.groups.length ? "Roblox group" : "Roblox group ID"),
+        st.groups.length ? h("select", { disabled: st.loading, onchange: e => { const v = e.target.value; st.manual = v === "__manual"; pickGroup(st.manual ? "" : v); draw(); if (v && !st.manual) loadGroup(false); } },
+          h("option", { value: "" }, "Choose a registered group…"),
+          st.groups.map(x => h("option", { value: x.id, selected: !showManual && String(x.id) === String(st.groupId) }, `${x.name} (ID ${x.id})`)),
+          h("option", { value: "__manual", selected: showManual }, "Other group ID…")) : null,
+        h("div", { class: "row" },
+          showManual ? h("input", { type: "text", inputmode: "numeric", value: st.groupId, placeholder: "e.g. 1234567", oninput: e => { st.groupId = e.target.value.trim(); }, style: null }) : null,
+          h("button", { class: "btn", disabled: st.loading || !String(st.groupId), onclick: () => loadGroup(true) }, st.loading ? "Loading…" : st.type === "rank" ? "Load roles" : "Check")),
+        st.groups.length ? null : h("span", { class: "muted small" }, "No groups are registered for this server yet. Use /group add in Discord, or enter a group ID here (saving a bind registers it)."),
+        st.loading ? h("span", { class: "muted small" }, "Loading roles from Roblox…") : null,
+        st.error ? h("div", { class: "alert bad" }, st.error) : null,
+        loaded && !st.loading ? h("span", { class: "muted small" }, `${st.groupName} · group ID ${st.groupId} · ${st.groupRoles.length} role${st.groupRoles.length === 1 ? "" : "s"} · ${st.fresh ? "fetched from Roblox just now" : "may be up to 10 minutes old. Press the button for the latest"}`) : null,
+        loaded && !st.loading && st.configured === false ? h("span", { class: "muted small" }, "This group is not registered for this server yet. Saving a bind registers it, the same as /group add.") : null));
       if (st.type === "rank") {
-        const opts = st.groupRoles.length ? st.groupRoles : (existing && st.roleId ? [{ id: existing.robloxRoleId, name: existing.roleName, rank: existing.roleRank }] : []);
-        parts.push(h("div", { class: "field" }, h("label", {}, "Roblox group role"), h("select", { onchange: e => { st.roleId = Number(e.target.value); } },
-          h("option", { value: "" }, opts.length ? "Choose a role…" : "Load the group first"), opts.map(r => h("option", { value: r.id, selected: r.id === st.roleId }, `${r.name} (rank ${r.rank})`)))));
+        const roleIdNum = Number(st.roleId) || 0;
+        const live = loaded ? st.groupRoles : [];
+        const chosen = live.find(r => r.id === roleIdNum);
+        // The saved role stays selectable (and flagged) so refreshing roles never silently drops an existing bind's role.
+        const saved = !chosen && roleIdNum && sameAsExisting(st.groupId) && existing.robloxRoleId === roleIdNum ? existing : null;
+        parts.push(h("div", { class: "field" }, h("label", {}, "Roblox group role"), h("select", { disabled: st.loading, onchange: e => { st.roleId = e.target.value ? Number(e.target.value) : ""; draw(); } },
+          h("option", { value: "" }, st.loading ? "Loading roles…" : live.length || saved ? "Choose a role…" : "Load the group first"),
+          saved ? h("option", { value: saved.robloxRoleId, selected: true }, `${saved.roleName} — Role ID ${saved.robloxRoleId}${saved.roleRank != null ? ` · Rank ${saved.roleRank}` : ""}${loaded ? " (no longer in this group)" : " (saved)"}`) : null,
+          live.map(r => h("option", { value: r.id, selected: r.id === roleIdNum }, `${r.name} — Role ID ${r.id}${rankText(r)}`))),
+          chosen ? h("span", { class: "muted small" }, `Role ID ${chosen.id} is the unique ID this bind matches on.${rankText(chosen) ? ` Rank ${chosen.rank} is Roblox's 0–255 ordering, shown for reference.` : ""}`) : null,
+          saved && loaded && !st.loading ? h("div", { class: "alert bad" }, `"${saved.roleName}" (Role ID ${saved.robloxRoleId}) is not listed in this group on Roblox${st.fresh ? "" : " (data may be outdated, press Load roles to confirm)"}. The bind is unchanged, but saving it will fail until you choose an existing role.`) : null));
       }
     } else {
       parts.push(h("div", { class: "field" }, h("label", {}, "Name"), h("input", { type: "text", maxlength: "40", value: st.name, oninput: e => { st.name = e.target.value; } })));
@@ -205,7 +244,11 @@ function bindEditor(g, roles, existing, done) {
     body.replaceChildren(...parts, h("div", { class: "row" }, save, h("button", { class: "btn", onclick: () => bg.remove() }, "Cancel")));
   }
   draw();
-  if (existing && st.type === "rank") loadGroup();
+  (async () => { // registered groups for this server (read-only); on failure the modal behaves exactly as before, with manual entry only
+    try { st.groups = (await api("GET", `/api/guilds/${g.id}/groups`)).groups; } catch { st.groups = []; }
+    st.manual = !!st.groupId && !st.groups.some(x => String(x.id) === String(st.groupId));
+    if (existing && st.type === "rank") loadGroup(false); else draw();
+  })();
 }
 
 async function membersView(g) {

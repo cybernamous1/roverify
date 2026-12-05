@@ -79,6 +79,16 @@ const handlers = {
       return makeEmbed(base, { title: "➕ Group added", color: "success", description: `**${group.name}** is now configured for this server.`,
         fields: [{ name: "Group ID", value: code(group.id), inline: true }], footer: "RoVerify only reads group membership. It never changes Roblox ranks." });
     }
+    if (sub?.name === "remove") {
+      const configured = await first(env.DB, "SELECT group_name FROM guild_groups WHERE guild_id = ? AND group_id = ?", guildId, groupId);
+      if (!configured) throw new UserError("That group is not configured for this server.");
+      // Never deletes binds: a group that is still in use must be unbound first (/group unbind, or Delete on the dashboard).
+      const used = (await listBinds(env, guildId)).filter(b => b.groupId === groupId || b.conditions?.some(c => c.group === groupId));
+      if (used.length) throw new UserError(`${configured.group_name} still has ${used.length} bind${used.length === 1 ? "" : "s"}. Remove ${used.length === 1 ? "it" : "them"} first with /group unbind or on the dashboard, then run this again.`);
+      await exec(env.DB, "DELETE FROM guild_groups WHERE guild_id = ? AND group_id = ?", guildId, groupId);
+      return makeEmbed(base, { title: "➖ Group removed", color: "success", description: `**${configured.group_name}** is no longer configured for this server.`,
+        footer: "Add it again any time with /group add." });
+    }
     if (sub?.name === "import") {
       // Roles are created one by one, so this can take a while; the reply is already deferred and edited when it finishes.
       const result = await importGroupRanks(env, guildId, groupId, {
@@ -91,12 +101,17 @@ const handlers = {
     const existingGroupBind = async () => (await listBinds(env, guildId)).find(b => b.type === "group" && b.groupId === groupId);
     if (sub?.name === "bind" || sub?.name === "unbind") {
       if (sub.name === "unbind") {
-        const bind = await existingGroupBind();
-        if (!bind || !bind.discordRoleIds.includes(discordRoleId)) throw new UserError("That group bind does not exist.");
+        // With roblox_role_id the target is that role's Rankbind; without it, the group's Groupbind (unchanged behaviour).
+        const rawRank = opt(sub.options, "roblox_role_id");
+        const rankId = rawRank == null ? null : parseRobloxId(rawRank, "Roblox role ID");
+        const bind = rankId == null ? await existingGroupBind()
+          : (await listBinds(env, guildId)).find(b => b.type === "rank" && b.groupId === groupId && b.robloxRoleId === rankId);
+        if (!bind || !bind.discordRoleIds.includes(discordRoleId)) throw new UserError(rankId == null ? "That group bind does not exist." : "That rank bind does not exist.");
         const left = bind.discordRoleIds.filter(id => id !== discordRoleId);
         if (left.length) await updateBind(env, guildId, bind.id, { ...bind, groupName: bind.groupName, discordRoleIds: left, conditions: null, matchMode: "all", name: null });
         else await deleteBind(env, guildId, bind.id);
-        return makeEmbed(base, { title: "➖ Group bind removed", color: "success", description: `Members of this group will no longer receive <@&${discordRoleId}>.`, footer: "Members keep the role until they are next synced." });
+        return makeEmbed(base, { title: rankId == null ? "➖ Group bind removed" : "➖ Rank bind removed", color: "success",
+          description: rankId == null ? `Members of this group will no longer receive <@&${discordRoleId}>.` : `Members with Roblox role ID ${code(rankId)} will no longer receive <@&${discordRoleId}>.`, footer: "Members keep the role until they are next synced." });
       }
       const configured = await first(env.DB, "SELECT group_name FROM guild_groups WHERE guild_id = ? AND group_id = ?", guildId, groupId);
       if (!configured) throw new UserError("That group is not configured for this server. Add it first with /group add.");

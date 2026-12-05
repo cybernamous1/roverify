@@ -9,10 +9,10 @@ A lightweight Roblox-to-Discord utility bot on **Cloudflare Workers** with Disco
 - `/account username` — public Roblox account lookup.
 - `/verify start username` / `/verify confirm` — link via a temporary code in your Roblox profile description.
 - `/unlink [username]` — remove a linked account (username only needed if you linked several). *Re-register commands after updating.*
-- `/group add group_id` · `/group list` — configure groups per server *(Manage Server)*.
+- `/group add group_id` · `/group list` · `/group remove group_id` — configure groups per server *(Manage Server)*. `remove` refuses while any bind still uses the group; it never deletes binds. The dashboard's New Bind modal lists these groups (manual group ID entry still works and registers the group).
 - `/group map group_id roblox_role_id discord_role` — **rank bind**: members with that exact Roblox role ID get the Discord role.
 - `/group import group_id [include_guest] [sync_existing]` — **bulk import** *(Manage Server)*: creates a Discord role for every rank of the Roblox group (skipping Guest unless `include_guest`), reuses roles that already have the exact same name, puts them in the group's rank order, and saves a rank bind for each in one batch. Safe to re-run. One run creates up to 33 roles (free-plan request limit); run it again to continue. `sync_existing` then syncs as many members who already synced in this server as one request allows and tells you how many are left (finish with **Sync everyone** on the dashboard). *Re-register commands after updating.*
-- `/group bind group_id discord_role` / `/group unbind ...` — **group bind**: every member of the group gets the role, whatever their rank. Both bind types can be used together.
+- `/group bind group_id discord_role` / `/group unbind ...` — **group bind**: every member of the group gets the role, whatever their rank. Both bind types can be used together. `/group unbind group_id discord_role [roblox_role_id]` removes the Discord role from the group bind, or from that Roblox role's rank bind when `roblox_role_id` is given. *Re-register commands after updating.*
 - `/sync [member]` — synchronize mapped roles. Anyone can sync themselves; syncing another member needs Manage Server.
 - `/gamepass username gamepass_id` — best-effort public inventory check.
 

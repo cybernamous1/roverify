@@ -1,6 +1,6 @@
-import { all, batch, DbError } from "../lib/db.js";
+import { all, first, batch, DbError } from "../lib/db.js";
 import { UserError, HttpError, isSnowflake } from "../lib/util.js";
-import { rateLimit } from "../lib/cache.js";
+import { rateLimit, forget } from "../lib/cache.js";
 import { getSession, baseUrl } from "./auth.js";
 import { getManageAccess, getRoleContext, roleProblem, getBotGuildIds } from "../lib/discord.js";
 import { getGroup, getGroupRoles, getHeadshots, parseRobloxId } from "../lib/roblox.js";
@@ -154,11 +154,23 @@ export async function handleApi(request, env, ctx, url) {
       return json({ roles });
     }
 
+    // Groups registered for THIS server (/group add, or saved from a bind). Read from guild_groups, scoped by guild_id.
+    if (route === "groups" && method === "GET") {
+      const rows = await all(env.DB, "SELECT group_id, group_name FROM guild_groups WHERE guild_id = ? ORDER BY group_name", gid);
+      return json({ groups: rows.map(r => ({ id: r.group_id, name: r.group_name })) });
+    }
+
     if ((m = route.match(/^groups\/(\d+)$/)) && method === "GET") {
       limit(`rbx:${session.userId}`, 20);
       const groupId = parseRobloxId(m[1], "Group ID");
-      const [group, roles] = await Promise.all([getGroup(groupId), getGroupRoles(groupId)]);
-      return json({ id: group.id, name: group.name, roles: roles.sort((a, b) => a.rank - b.rank) });
+      const refresh = url.searchParams.get("refresh") === "1";
+      if (refresh) { // "Load roles" button: drop the 10-minute Roblox cache so the roles below are fetched live
+        limit(`rbx-refresh:${session.userId}`, 10);
+        forget(`rb:group:${groupId}`); forget(`rb:roles:${groupId}`);
+      }
+      const [group, roles, configured] = await Promise.all([getGroup(groupId), getGroupRoles(groupId),
+        first(env.DB, "SELECT 1 AS ok FROM guild_groups WHERE guild_id = ? AND group_id = ?", gid, groupId)]);
+      return json({ id: group.id, name: group.name, configured: !!configured, refreshed: refresh, roles: [...roles].sort((a, b) => a.rank - b.rank) });
     }
 
     if (route === "binds" && method === "GET") {

@@ -16,6 +16,7 @@ export const COMMANDS = [
   { name: "group", description: "Configure Roblox group synchronization", default_member_permissions: "32", contexts: GUILD_ONLY, options: [
     { type: 1, name: "add", description: "Add a Roblox group", options: [id("group_id", "Roblox group ID")] },
     { type: 1, name: "list", description: "List configured groups" },
+    { type: 1, name: "remove", description: "Remove a configured group (only when it has no binds)", options: [id("group_id", "Roblox group ID")] },
     { type: 1, name: "bind", description: "Give a Discord role to every member of a Roblox group", options: [
       id("group_id", "Roblox group ID"),
       { type: 8, name: "discord_role", description: "Discord role to assign", required: true }
@@ -25,9 +26,10 @@ export const COMMANDS = [
       { type: 5, name: "include_guest", description: "Also import the Guest rank (rank 0). Default: no", required: false },
       { type: 5, name: "sync_existing", description: "Also sync members who already synced here. Default: no", required: false }
     ]},
-    { type: 1, name: "unbind", description: "Remove a group bind", options: [
+    { type: 1, name: "unbind", description: "Remove a group bind, or a rank bind when roblox_role_id is given", options: [
       id("group_id", "Roblox group ID"),
-      { type: 8, name: "discord_role", description: "Discord role to stop assigning", required: true }
+      { type: 8, name: "discord_role", description: "Discord role to stop assigning", required: true },
+      { ...id("roblox_role_id", "Roblox group role ID of a rank bind (leave empty for the group bind)"), required: false }
     ]},
     { type: 1, name: "map", description: "Map a Roblox group role ID to a Discord role", options: [
       id("group_id", "Roblox group ID"),
