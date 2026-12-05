@@ -155,14 +155,14 @@ function modal(title, body, footer) {
 function bindEditor(g, roles, existing, done) {
   const st = { type: existing?.type || "rank", groupId: existing?.groupId || "", roleId: existing?.robloxRoleId || "", groupRoles: [], name: existing?.name || "", mode: existing?.matchMode || "all",
     conds: existing?.conditions ? existing.conditions.map(c => ({ ...c })) : [{ group: "", kind: "member", not: false }], picked: new Set(existing?.discordRoleIds || []), nickname: existing?.nickname || "",
-    groups: [], manual: false, loading: false, error: "", loadedFor: null, fresh: false, configured: null, req: 0 };
+    groups: [], manual: false, loading: false, error: "", loadedFor: null, fresh: false, configured: null, req: 0, roleOpen: false, focusRole: "" };
   const body = h("div", { class: "stack" });
   const bg = modal(existing ? "Edit bind" : "New bind", body, null);
   // One loader for Rankbinds and Groupbinds, whether the group came from the registered-groups list or was typed in.
   // `refresh` (the Load roles / Check button) bypasses the server's 10-minute Roblox cache; picking a group does not.
   const sameAsExisting = id => !!existing && String(existing.groupId) === String(id);
   function pickGroup(id) { // switching groups drops the old group's roles; the saved role is only kept for the bind's own group
-    st.groupId = String(id); st.groupRoles = []; st.groupName = ""; st.loadedFor = null; st.error = ""; st.configured = null; st.loading = false; st.req++;
+    st.groupId = String(id); st.groupRoles = []; st.groupName = ""; st.loadedFor = null; st.error = ""; st.configured = null; st.loading = false; st.roleOpen = false; st.req++;
     st.roleId = sameAsExisting(id) && existing.robloxRoleId ? existing.robloxRoleId : "";
   }
   async function loadGroup(refresh) {
@@ -181,6 +181,7 @@ function bindEditor(g, roles, existing, done) {
   }
   function draw() {
     const parts = [];
+    let pickerTrigger = null, pickerList = null;
     if (!existing) parts.push(h("div", { class: "seg" }, [["rank", "Rankbind"], ["group", "Groupbind"], ["custom", "Custombind"]].map(([k, l]) => h("button", { class: st.type === k ? "on" : "", onclick: () => { st.type = k; draw(); } }, l))));
     if (st.type !== "custom") {
       const loaded = st.loadedFor === String(st.groupId);
@@ -205,10 +206,38 @@ function bindEditor(g, roles, existing, done) {
         const chosen = live.find(r => r.id === roleIdNum);
         // The saved role stays selectable (and flagged) so refreshing roles never silently drops an existing bind's role.
         const saved = !chosen && roleIdNum && sameAsExisting(st.groupId) && existing.robloxRoleId === roleIdNum ? existing : null;
-        parts.push(h("div", { class: "field" }, h("label", {}, "Roblox group role"), h("select", { disabled: st.loading, onchange: e => { st.roleId = e.target.value ? Number(e.target.value) : ""; draw(); } },
-          h("option", { value: "" }, st.loading ? "Loading roles…" : live.length || saved ? "Choose a role…" : "Load the group first"),
-          saved ? h("option", { value: saved.robloxRoleId, selected: true }, `${saved.roleName} — Role ID ${saved.robloxRoleId}${saved.roleRank != null ? ` · Rank ${saved.roleRank}` : ""}${loaded ? " (no longer in this group)" : " (saved)"}`) : null,
-          live.map(r => h("option", { value: r.id, selected: r.id === roleIdNum }, `${r.name} — Role ID ${r.id}${rankText(r)}`))),
+        // Same data and selection as before (st.roleId = the exact Roblox role ID); only the presentation changed.
+        // Name is the primary text, Rank and Role ID are small secondary text. Names are shown exactly as Roblox returns them,
+        // so separator-style roles (for example "━━━ Staff ━━━") are ordinary selectable entries.
+        const items = [
+          ...(saved ? [{ id: saved.robloxRoleId, name: saved.roleName, rank: saved.roleRank, tag: loaded ? "No longer in this group" : "Saved", warn: loaded }] : []),
+          ...live.map(r => ({ id: r.id, name: r.name, rank: r.rank }))
+        ];
+        const current = items.find(x => x.id === roleIdNum);
+        const symbolsOnly = name => { const t = String(name ?? "").trim(); return !!t && !/[\p{L}\p{N}]/u.test(t); };
+        const roleBody = x => [
+          h("span", { class: "rpick-name" }, String(x.name ?? "").trim() || "(unnamed role)",
+            symbolsOnly(x.name) ? h("span", { class: "badge gray" }, "Separator") : null,
+            x.tag ? h("span", { class: "badge" + (x.warn ? " warn" : "") }, x.tag) : null),
+          h("span", { class: "rpick-meta" }, rankText(x) ? h("span", {}, `Rank ${x.rank}`) : null, h("span", {}, `Role ID ${x.id}`))
+        ];
+        const open = st.roleOpen && !st.loading && items.length > 0;
+        const closePicker = () => { st.roleOpen = false; st.focusRole = "trigger"; draw(); };
+        const navKeys = e => {
+          if (e.key === "Escape") return closePicker();
+          if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+          e.preventDefault();
+          const opts = [...e.currentTarget.children], i = opts.indexOf(e.target);
+          const next = e.key === "Home" ? 0 : e.key === "End" ? opts.length - 1 : Math.max(0, Math.min(opts.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
+          opts[next]?.focus();
+        };
+        pickerTrigger = h("button", { type: "button", class: "rpick-btn", "aria-haspopup": "listbox", "aria-expanded": String(open), disabled: st.loading || !items.length,
+          onclick: () => { st.roleOpen = !open; st.focusRole = open ? "trigger" : "option"; draw(); } },
+          current ? h("span", { class: "rpick-cur" }, roleBody(current)) : h("span", { class: "muted" }, st.loading ? "Loading roles…" : items.length ? "Choose a role…" : "Load the group first"),
+          h("span", { class: "rpick-caret", "aria-hidden": "true" }, "▾"));
+        if (open) pickerList = h("div", { class: "rpick-list", role: "listbox", "aria-label": "Roblox group roles", onkeydown: navKeys },
+          items.map(x => h("button", { type: "button", class: "rpick-opt", role: "option", "aria-selected": String(x.id === roleIdNum), onclick: () => { st.roleId = x.id; st.roleOpen = false; st.focusRole = "trigger"; draw(); } }, roleBody(x))));
+        parts.push(h("div", { class: "field" }, h("label", {}, "Roblox group role"), h("div", { class: "rpick" }, pickerTrigger, pickerList),
           chosen ? h("span", { class: "muted small" }, `Role ID ${chosen.id} is the unique ID this bind matches on.${rankText(chosen) ? ` Rank ${chosen.rank} is Roblox's 0–255 ordering, shown for reference.` : ""}`) : null,
           saved && loaded && !st.loading ? h("div", { class: "alert bad" }, `"${saved.roleName}" (Role ID ${saved.robloxRoleId}) is not listed in this group on Roblox${st.fresh ? "" : " (data may be outdated, press Load roles to confirm)"}. The bind is unchanged, but saving it will fail until you choose an existing role.`) : null));
       }
@@ -242,6 +271,7 @@ function bindEditor(g, roles, existing, done) {
       bg.remove(); toast("Bind saved."); done();
     }) }, "Save bind");
     body.replaceChildren(...parts, h("div", { class: "row" }, save, h("button", { class: "btn", onclick: () => bg.remove() }, "Cancel")));
+    if (st.focusRole) { (st.focusRole === "option" ? pickerList?.querySelector("[aria-selected=true]") || pickerList?.firstChild : pickerTrigger)?.focus?.(); st.focusRole = ""; }
   }
   draw();
   (async () => { // registered groups for this server (read-only); on failure the modal behaves exactly as before, with manual entry only
