@@ -94,3 +94,5 @@ body.page{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
 .rpick-opt:hover{background:var(--bg)}.rpick-opt[aria-selected=true]{background:var(--accent-soft)}
 .rpick-name{font-weight:600;line-height:1.3;overflow-wrap:anywhere}.rpick-name .badge{margin-left:.45rem;vertical-align:middle}
 .rpick-meta{display:flex;flex-wrap:wrap;gap:0 .75rem;font-size:.76rem;color:var(--muted)}
+.pager{display:flex;flex-direction:column;align-items:center;gap:.5rem;margin-top:.9rem}.pager-btns{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.35rem;max-width:100%}
+.pager-btns .btn{min-width:40px;min-height:40px;padding:.3rem .5rem}
