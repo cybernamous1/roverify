@@ -8,6 +8,7 @@ import { syncMember } from "./sync.js";
 import { makeEmbed, errorEmbed } from "./embeds.js";
 import { groupListPayload, loadGroups, overviewPayload, detailPayload } from "./group-ui.js";
 import { importGroupRanks, importEmbed } from "./group-import.js";
+import { PANEL_PREFIX, parsePanelFields, panelPayload, isPanelMessage, fieldsFromMessage, panelDefaults, panelModal, usernameModal, modalValues, confirmRow, unlinkPrompt } from "./panel.js";
 
 const EPHEMERAL = 64;
 const WORK_DEADLINE_MS = 25000; // Workers cancel waitUntil work ~30s after the response
@@ -236,9 +237,103 @@ async function handleComponent(interaction, env, base) {
   }
 }
 
+// ---- Verification panel (buttons + popups). Nothing is stored: the panel's settings live in the posted message. ----
+const panelSafe = async fn => {
+  try { return await fn(); } catch (error) {
+    if (!(error instanceof UserError) || error instanceof DbError) console.error("[panel]", error instanceof DbError ? error.detail : error);
+    return message(userMessage(error));
+  }
+};
+const userOf = interaction => interaction.member?.user?.id || interaction.user?.id;
+
+// /panel send channel:#x  -> opens the settings popup (immediate response; Discord's 3s limit rules out deferring).
+const panelSendOpen = interaction => panelSafe(async () => {
+  requireManager(interaction);
+  const sub = interaction.data.options?.[0];
+  const channelId = String(opt(sub?.options, "channel") ?? "");
+  if (sub?.name !== "send" || !isSnowflake(channelId)) throw new UserError("Choose a channel to post the panel in.");
+  return { type: 9, data: panelModal(`${PANEL_PREFIX}m:send:${channelId}`, "Verification panel", panelDefaults()) };
+});
+
+// Right-click a panel message -> Apps -> Edit panel: same popup, pre-filled from the message.
+const panelEditOpen = (interaction, env) => panelSafe(async () => {
+  requireManager(interaction);
+  const target = interaction.data.resolved?.messages?.[interaction.data.target_id];
+  if (!isPanelMessage(target, env.DISCORD_APPLICATION_ID)) throw new UserError("That isn't a RoVerify panel. Use this on a panel message I posted.");
+  return { type: 9, data: panelModal(`${PANEL_PREFIX}m:edit:${target.channel_id ?? interaction.channel_id}:${target.id}`, "Edit panel", fieldsFromMessage(target)) };
+});
+
+// Popup submitted. Permission is re-checked here, and the channel must belong to this server.
+async function publishPanel(interaction, env, base, kind, channelId, messageId, values) {
+  requireManager(interaction);
+  if (!isSnowflake(channelId) || (kind === "edit" && !isSnowflake(messageId))) throw new UserError("That panel target is invalid. Start again.");
+  const body = JSON.stringify(panelPayload(base, parsePanelFields(values)));
+  let sent;
+  try {
+    const channel = await discordApi(env, `/channels/${channelId}`);
+    if (channel?.guild_id !== interaction.guild_id || ![0, 5].includes(channel?.type)) throw new UserError("That isn't a text channel in this server.");
+    sent = kind === "send" ? await discordApi(env, `/channels/${channelId}/messages`, { method: "POST", body })
+      : await discordApi(env, `/channels/${channelId}/messages/${messageId}`, { method: "PATCH", body });
+  } catch (error) {
+    if (error.status === 403) throw new UserError(kind === "send" ? "I can't post in that channel. I need View Channel, Send Messages and Embed Links there."
+      : "I couldn't edit that message. I can only edit panels I posted, and I need access to the channel.");
+    throw error;
+  }
+  return makeEmbed(base, { title: kind === "send" ? "✅ Panel posted" : "✅ Panel updated", color: "success",
+    description: `[Jump to the panel](https://discord.com/channels/${interaction.guild_id}/${channelId}/${sent?.id ?? messageId})`,
+    footer: "Right-click the panel, then Apps → Edit panel, to change it later." });
+}
+
+function handlePanelModal(interaction, env, ctx, base) {
+  const [, , kind, a, b] = String(interaction.data?.custom_id || "").split(":");
+  const values = modalValues(interaction), userId = userOf(interaction);
+  if (kind === "verify") {
+    ctx.waitUntil(runDeferred(interaction, env, async () => {
+      const out = await handlers.verify({ options: [{ name: "start", options: [{ name: "username", value: String(values.username ?? "").trim() }] }], userId, interaction, base }, env);
+      const embed = out.embeds[0];
+      embed.description = embed.description.replace("run **/verify confirm**", "press **Confirm** below");
+      return { ...out, components: confirmRow() };
+    }, base));
+    return defer();
+  }
+  if (kind === "send" || kind === "edit") {
+    ctx.waitUntil(runDeferred(interaction, env, () => publishPanel(interaction, env, base, kind, a, b, values), base));
+    return defer();
+  }
+  return message("Unsupported interaction.");
+}
+
+// Buttons on the panel message. Public: every action runs as the person who clicked, never as a manager.
+const handlePanelComponent = (interaction, env, ctx, base) => panelSafe(async () => {
+  const id = String(interaction.data?.custom_id || ""), userId = userOf(interaction);
+  const update = payload => ({ type: 7, data: { ...payload, allowed_mentions: { parse: [] } } });
+  const runAs = work => { ctx.waitUntil(runDeferred(interaction, env, () => work({ userId, interaction, base }), base)); return defer(); };
+  if (id === `${PANEL_PREFIX}verify`) return { type: 9, data: usernameModal() };
+  if (id === `${PANEL_PREFIX}confirm`) return runAs(a => handlers.verify({ ...a, options: [{ name: "confirm" }] }, env));
+  if (id === `${PANEL_PREFIX}sync`) return runAs(a => handlers.sync({ ...a, options: [] }, env));
+  if (id === `${PANEL_PREFIX}unlink`) {
+    const { rows } = await listAccounts(env, userId, null);
+    if (!rows.length) throw new UserError("You don't have a linked Roblox account.");
+    return { type: 4, data: { ...unlinkPrompt(base, rows), flags: EPHEMERAL, allowed_mentions: { parse: [] } } };
+  }
+  if (id === `${PANEL_PREFIX}ulx`) return update({ ...makeEmbed(base, { title: "Cancelled", description: "Nothing was changed.", color: "brand" }), components: [] });
+  if (id.startsWith(`${PANEL_PREFIX}ul:`)) {
+    const robloxId = Number(id.slice(PANEL_PREFIX.length + 3));
+    const target = Number.isSafeInteger(robloxId) ? (await listAccounts(env, userId, null)).rows.find(r => r.id === robloxId) : null;
+    if (!target) throw new UserError("That account isn't linked to you.");
+    await removeAccount(env, userId, target.id); // also scoped to this user in SQL
+    return update({ ...makeEmbed(base, { title: "🔓 Account unlinked", color: "success", description: `Your link to **@${target.username}** has been removed.`,
+      footer: "Roles already granted stay until your next /sync." }), components: [] });
+  }
+  throw new UserError("Unknown action.");
+});
+
 export function handleInteraction(interaction, env, ctx, base = "") {
-  if (interaction.type === 3) return handleComponent(interaction, env, base);
+  if (interaction.type === 3) return String(interaction.data?.custom_id || "").startsWith(PANEL_PREFIX) ? handlePanelComponent(interaction, env, ctx, base) : handleComponent(interaction, env, base);
+  if (interaction.type === 5) return handlePanelModal(interaction, env, ctx, base);
   if (interaction.type !== 2) return message("Unsupported interaction.");
+  if (interaction.data?.type === 3) return panelEditOpen(interaction, env); // message context-menu command
+  if (interaction.data?.name === "panel") return panelSendOpen(interaction);
   const handler = handlers[interaction.data?.name];
   if (!handler) return message("Unknown RoVerify command.");
   const userId = interaction.member?.user?.id || interaction.user?.id;

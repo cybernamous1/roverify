@@ -41,6 +41,13 @@ export const COMMANDS = [
   { name: "sync", description: "Synchronize Discord roles from Roblox group roles", contexts: GUILD_ONLY, options: [
     { type: 6, name: "member", description: "Member to synchronize (requires Manage Server)", required: false }
   ]},
+  // Posts the public Verify / Sync / Unlink panel. Settings are entered in a popup; "Edit panel" is a right-click action on the message.
+  { name: "panel", description: "Post the verification panel", default_member_permissions: "32", contexts: GUILD_ONLY, options: [
+    { type: 1, name: "send", description: "Post a verification panel in a channel", options: [
+      { type: 7, name: "channel", description: "Where to post the panel", required: true, channel_types: [0, 5] }
+    ]}
+  ]},
+  { type: 3, name: "Edit panel", default_member_permissions: "32", contexts: GUILD_ONLY },
   { name: "gamepass", description: "Best-effort public Game Pass ownership check", options: [
     username, id("gamepass_id", "Game Pass ID")
   ]}
