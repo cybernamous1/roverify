@@ -1,4 +1,4 @@
-import { lookupUsername, getUser, getGroup, getGroupRoles, checkGamePassOwnership, parseRobloxId, getHeadshots } from "./roblox.js";
+import { lookupUsername, getUser, getGroup, getGroupRoles, getUserGroups, checkGamePassOwnership, parseRobloxId, getHeadshots } from "./roblox.js";
 import { discordApi, editOriginalResponse, getRoleContext, roleProblem } from "./discord.js";
 import { first, all, exec, DbError } from "./db.js";
 import { startVerification, confirmVerification, listAccounts, removeAccount } from "./accounts.js";
@@ -24,6 +24,27 @@ function requireManager(interaction) {
   if (!isManager(interaction)) throw new UserError("You need the **Manage Server** permission to do that.");
 }
 
+const SHOWN_GROUPS = 10;
+// Informational only, never blocks linking: the account's membership in this server's registered groups (/group add).
+// Any failure (Roblox down, bad data) becomes a note, because the account is already linked by the time this runs.
+async function groupStatusField(env, guildId, robloxId) {
+  try {
+    const groups = await all(env.DB, "SELECT group_id, group_name FROM guild_groups WHERE guild_id = ? ORDER BY group_name", guildId);
+    if (!groups.length) return null;
+    const memberships = new Map((await getUserGroups(robloxId)).map(m => [m.groupId, m]));
+    const lines = groups.slice(0, SHOWN_GROUPS).map(g => {
+      const m = memberships.get(g.group_id);
+      const rank = m && m.rank != null && Number.isFinite(Number(m.rank)) ? ` · Rank ${m.rank}` : "";
+      return m ? `✅ **${g.group_name}**: ${m.roleName} (Role ID ${m.roleId}${rank})` : `❌ **${g.group_name}**: not a member`;
+    });
+    if (groups.length > SHOWN_GROUPS) lines.push(`…and ${groups.length - SHOWN_GROUPS} more`);
+    return { name: "Group membership in this server", value: lines.join("\n") };
+  } catch (error) {
+    if (!(error instanceof UserError) || error instanceof DbError) console.error("[verify:groups]", error instanceof DbError ? error.detail : error);
+    return { name: "Group membership in this server", value: "Couldn't check group membership right now. Your account is linked; run **/sync** to try again." };
+  }
+}
+
 const handlers = {
   async account({ options, base }) {
     const found = await lookupUsername(opt(options, "username"));
@@ -37,7 +58,7 @@ const handlers = {
     });
   },
 
-  async verify({ options, userId, base }, env) {
+  async verify({ options, userId, interaction, base }, env) {
     const sub = options?.[0];
     if (sub?.name === "start") {
       const v = await startVerification(env, userId, opt(sub.options, "username"));
@@ -52,7 +73,9 @@ const handlers = {
     return makeEmbed(base, {
       title: "✅ Account linked", color: "success", thumbnail: await shotOf(linked.id),
       description: `**@${linked.name}** is now linked to your Discord account.`,
-      fields: [{ name: "Roblox ID", value: code(linked.id), inline: true }, { name: "Next step", value: "Run **/sync** in a server. Have several accounts? Choose the one each server uses on the dashboard." }]
+      fields: [{ name: "Roblox ID", value: code(linked.id), inline: true },
+        interaction.guild_id ? await groupStatusField(env, interaction.guild_id, linked.id) : null,
+        { name: "Next step", value: "Run **/sync** in a server. Have several accounts? Choose the one each server uses on the dashboard." }]
     });
   },
 
