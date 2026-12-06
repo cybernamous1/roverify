@@ -1,6 +1,6 @@
 import { getGroup, getGroupRoles } from "./roblox.js";
 import { discordApi, getRoleContext, roleProblem } from "./discord.js";
-import { bulkUpsertRankBinds } from "./binds.js";
+import { bulkUpsertRankBinds, MAX_ROLES_PER_BIND } from "./binds.js";
 import { syncMember } from "./sync.js";
 import { all, first, DbError } from "./db.js";
 import { forget } from "./cache.js";
@@ -191,7 +191,7 @@ async function run(env, guildId, groupId, { includeGuest, syncExisting }, onProg
   for (const entry of plan) entry.status = status.get(entry.robloxRoleId) ?? "no-role";
   const blocked = plan.filter(entry => entry.status === "limit" || entry.status === "full");
   if (blocked.some(entry => entry.status === "limit")) warnings.push("This server reached the bind limit, so some ranks were not saved. Remove unused binds on the dashboard and run this again.");
-  if (blocked.some(entry => entry.status === "full")) warnings.push("Some existing Rankbinds already hold 10 Discord roles, so the new role was not added to them.");
+  if (blocked.some(entry => entry.status === "full")) warnings.push(`Some existing Rankbinds already hold ${MAX_ROLES_PER_BIND} Discord roles, so the new role was not added to them.`);
 
   // Hierarchy: my own role has to sit above every role I assign, then the roles are put in rank order.
   const high = resolved.filter(entry => (view.byId.get(entry.role.id)?.position ?? 0) >= view.botTop);

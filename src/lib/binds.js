@@ -4,8 +4,8 @@ import { getGroup, getGroupRoles, parseRobloxId } from "./roblox.js";
 import { getRoleContext, roleProblem } from "./discord.js";
 import { memo, forget } from "./cache.js";
 
-export const MAX_BINDS = 100;
-export const MAX_ROLES_PER_BIND = 10;
+export const MAX_BINDS = 250;
+export const MAX_ROLES_PER_BIND = 25;
 export const MAX_CONDITIONS = 5;
 const KINDS = ["member", "role", "rank_gte", "rank_lte", "rank_between"];
 const now = () => Math.floor(Date.now() / 1000);
@@ -190,7 +190,7 @@ export async function createBind(env, guildId, b) {
 // Bulk Rankbind upsert for /group import: ONE atomic D1 batch. `entries` ({ robloxRoleId, roleName, roleRank, discordRoleId })
 // arrive highest rank first, so new binds get ascending priority (that is what "highest" priority mode relies on).
 // An existing Rankbind is never replaced: the Discord role is added to it (like /group bind does) and its names are refreshed.
-// Returns the entries with a `status`: created | updated | unchanged | full (already 10 roles) | limit (server bind cap).
+// Returns the entries with a `status`: created | updated | unchanged | full (already at the per-bind role cap) | limit (server bind cap).
 export async function bulkUpsertRankBinds(env, guildId, group, entries) {
   const current = await listBinds(env, guildId);
   const existing = new Map(current.filter(b => b.type === "rank" && b.groupId === group.id).map(b => [b.robloxRoleId, b]));
